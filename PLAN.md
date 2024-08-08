@@ -3,9 +3,8 @@
 The embed model still doesn't work on the ANE, but that's ok given the consistency issues I had with quantization.
 
 Short term:
-- [X] Swap out model for Snowflake `-s`, limit tokens to `384`.
+- [X] Swap out model for Snowflake `-xs`, limit tokens to `384`.
 - [ ] Add concept of `AbortSignal` to Rust.
-- [ ] Add support for Apple's internal embeddings—use these to cluster.
 - [ ] Rewrite `removeUnneededHTML`—there's still way too much garbage.
 
 # M1: Now it works!
