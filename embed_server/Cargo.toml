@@ -28,6 +28,11 @@ zstd = "0.13.2"
 
 # Math libraries.
 nalgebra = "0.33.0"
+# Vector database based on HNSW.
+instant-distance = "0.6.1"
+
+# Key/value store.
+sled = "0.34.7"
 
 # Server libraries.
 rouille = "3.6.2"

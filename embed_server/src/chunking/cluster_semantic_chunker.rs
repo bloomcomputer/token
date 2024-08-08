@@ -8,15 +8,11 @@ use std::cmp::min;
 
 use super::recursive_token_chunker;
 
-pub type ClusterEmbeddingsFunction = fn(&[String]) -> Vec<Vec<f64>>;
-
-fn _get_similarity_matrix(
-    sentences: &[String],
-    embeddings_func: ClusterEmbeddingsFunction,
-) -> DMatrix<f64> {
-    const BATCH_SIZE: usize = 500;
+fn _get_similarity_matrix<F>(sentences: &[String], mut embeddings_func: F) -> DMatrix<f32>
+where
+    F: FnMut(&[String]) -> Vec<Vec<f32>>,
+{
     let n = sentences.len();
-
     let embeddings = embeddings_func(sentences);
     let embedding_matrix = DMatrix::from_fn(n, embeddings[0].len(), |i, j| embeddings[i][j]);
     let transposed = embedding_matrix.transpose();
@@ -24,7 +20,7 @@ fn _get_similarity_matrix(
     embedding_matrix * transposed
 }
 
-fn _calculate_mean_upper_triangle(matrix: &DMatrix<f64>) -> f64 {
+fn _calculate_mean_upper_triangle(matrix: &DMatrix<f32>) -> f32 {
     let n = matrix.nrows();
     let mut sum = 0.0;
     let mut count = 0;
@@ -36,10 +32,10 @@ fn _calculate_mean_upper_triangle(matrix: &DMatrix<f64>) -> f64 {
         }
     }
 
-    sum / count as f64
+    sum / count as f32
 }
 
-fn _calculate_reward(matrix: &DMatrix<f64>, start: usize, end: usize) -> f64 {
+fn _calculate_reward(matrix: &DMatrix<f32>, start: usize, end: usize) -> f32 {
     let mut sum = 0.0;
     for i in start..=end {
         for j in start..=end {
@@ -50,7 +46,7 @@ fn _calculate_reward(matrix: &DMatrix<f64>, start: usize, end: usize) -> f64 {
 }
 
 fn _optimal_segmentation(
-    matrix: &mut DMatrix<f64>,
+    matrix: &mut DMatrix<f32>,
     max_cluster_size: usize,
 ) -> Vec<(usize, usize)> {
     let n = matrix.nrows();
@@ -102,11 +98,14 @@ fn _optimal_segmentation(
     clusters
 }
 
-pub fn cluster_semantic_chunker(
+pub fn cluster_semantic_chunker<F>(
     text: &str,
-    embeddings_func: ClusterEmbeddingsFunction,
+    embeddings_func: F,
     max_cluster_size: Option<usize>,
-) -> Vec<String> {
+) -> Vec<String>
+where
+    F: FnMut(&[String]) -> Vec<Vec<f32>>,
+{
     let max_cluster_size = max_cluster_size.unwrap_or(4);
 
     let sentences = recursive_token_chunker(text, None, None);
