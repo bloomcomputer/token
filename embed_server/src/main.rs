@@ -1,21 +1,17 @@
+use std::num::NonZeroUsize;
+use std::sync::Mutex;
+
+use embeddings::Embeddings;
+use embeddings::EmbeddingsLruCache;
 use rouille::router;
 use rouille::Request;
 use rouille::Response;
 
 use serde::{Deserialize, Serialize};
 
-use inference::InferenceModel;
-
-mod coreml;
-mod inference;
-
-thread_local! {
-    static MODEL: InferenceModel = InferenceModel::load(
-        "/Users/michael/Projects/smart-history/embed_server/model/SnowflakeArcticEmbed.mlmodelc/"
-            .into(),
-    )
-    .unwrap();
-}
+mod chunking;
+mod compress;
+mod embeddings;
 
 #[derive(Deserialize)]
 struct EmbeddingRequest {
@@ -27,27 +23,26 @@ struct EmbeddingResponse {
     embeddings: Vec<Vec<f32>>,
 }
 
+thread_local! {
+    static EMBEDDINGS: Embeddings = Embeddings::new();
+}
+
 fn main() {
     println!("Starting server on http://localhost:11434");
+
+    // Use an LRU cache to store embeddings.
+    let lru = Mutex::new(EmbeddingsLruCache::new(NonZeroUsize::new(1000).unwrap()));
 
     rouille::start_server("localhost:11434", move |request: &Request| {
         router!(request,
             (POST) (/api/embed) => {
-                MODEL.with(|model| {
+                EMBEDDINGS.with(|embeddings| {
                     let data = request.data().expect("Failed to read request body");
                     let embedding_request: EmbeddingRequest = serde_json::from_reader(data).expect("Failed to parse JSON");
-                    let mut embeddings: Vec<Vec<f32>> = vec![];
-
-                    for input in embedding_request.input {
-                        let output = unsafe { model.predict_with_text(&input) };
-                        match output {
-                            Ok(output) => embeddings.push(output.pooler_output),
-                            Err(e) => println!("Error: {:?} {:?}", input, e),
-                        }
-                    }
+                    let output = unsafe { embeddings.get_embeddings(&embedding_request.input, &lru) };
 
                     Response::json(&EmbeddingResponse {
-                        embeddings,
+                        embeddings: output,
                     })
                 })
             },

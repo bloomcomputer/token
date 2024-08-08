@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # This is a HuggingFace model name.
-MODEL_NAME=Snowflake/snowflake-arctic-embed-s
+MODEL_NAME=Snowflake/snowflake-arctic-embed-m-v1.5
 OUTPUT_NAME=SnowflakeArcticEmbed
 
 # If python3.10 is not installed, install it.

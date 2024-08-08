@@ -10,9 +10,9 @@ use objc2_foundation::{NSString, NSURL};
 use maplit::hashmap;
 use thiserror::Error;
 
-use crate::coreml::{CoreMLError, FeatureProvider, FeatureProviderValue};
+use super::coreml::{CoreMLError, FeatureProvider, FeatureProviderValue};
 
-pub struct InferenceModelOutput {
+pub struct SnowflakeEmbedModelOutput {
     /// Technically MLMultiArray is a tensor, however "pooler_output" is 1x768.
     ///
     /// If we generalize this library in the future, we'll likely need some sort
@@ -21,13 +21,13 @@ pub struct InferenceModelOutput {
 }
 
 #[derive(Error, Debug)]
-pub enum InferenceModelError {
+pub enum SnowflakeEmbedModelError {
     #[error("Path is not valid: {0}")]
     PathNotValid(PathBuf),
     #[error("Path is not a directory with .mlmodelc: {0}")]
     PathNotMLModelC(PathBuf), // Not a CoreML model.
 
-    #[error("Error initializiing tokenizer")]
+    #[error("Error tokenizing text")]
     TokenizerError(tokenizers::Error),
     #[error("Tokenizer response had >512 tokens")]
     TokenizerTooManyTokens,
@@ -41,18 +41,18 @@ pub enum InferenceModelError {
     CoreMLError(CoreMLError),
 }
 
-pub struct InferenceModel {
+pub struct SnowflakeEmbedModel {
     model: Retained<MLModel>,
 }
 
-impl InferenceModel {
-    pub fn load(path: PathBuf) -> Result<InferenceModel, InferenceModelError> {
+impl SnowflakeEmbedModel {
+    pub fn load(path: PathBuf) -> Result<SnowflakeEmbedModel, SnowflakeEmbedModelError> {
         // Make sure the path is valid first, and is a directory ending in .mlmodelc.
         if !path.is_dir() {
-            return Err(InferenceModelError::PathNotValid(path));
+            return Err(SnowflakeEmbedModelError::PathNotValid(path));
         }
         if path.extension() != Some(OsStr::new("mlmodelc")) {
-            return Err(InferenceModelError::PathNotMLModelC(path));
+            return Err(SnowflakeEmbedModelError::PathNotMLModelC(path));
         }
 
         // SAFETY: This follows the rough guidance of the objc2 crate for marking
@@ -74,36 +74,36 @@ impl InferenceModel {
         let model = unsafe {
             MLModel::modelWithContentsOfURL_error(&url)
                 .map_err(CoreMLError::from)
-                .map_err(InferenceModelError::CoreMLError)?
+                .map_err(SnowflakeEmbedModelError::CoreMLError)?
         };
 
         // Load the model from the URL
-        Ok(InferenceModel { model })
+        Ok(SnowflakeEmbedModel { model })
     }
 
     pub unsafe fn predict(
         &self,
         input_ids: &[u32],
         attention_mask: &[u32],
-    ) -> Result<InferenceModelOutput, InferenceModelError> {
+    ) -> Result<SnowflakeEmbedModelOutput, SnowflakeEmbedModelError> {
         let input = FeatureProvider::new(hashmap! {
             "input_ids" => FeatureProviderValue::MultiArrayU32(input_ids),
             "attention_mask" => FeatureProviderValue::MultiArrayU32(attention_mask),
         })
-        .map_err(InferenceModelError::CoreMLError)?;
+        .map_err(SnowflakeEmbedModelError::CoreMLError)?;
 
         // Predict the features and get the output as an MLFeatureProvider.
         let output = self
             .model
             .predictionFromFeatures_error(ProtocolObject::from_ref(&*input))
             .map_err(CoreMLError::from)
-            .map_err(InferenceModelError::CoreMLError)?;
+            .map_err(SnowflakeEmbedModelError::CoreMLError)?;
 
         // Shadow with the "pooler_output" feature value.
         let output = match output.featureValueForName(&NSString::from_str("pooler_output")) {
             Some(output) => output,
             None => {
-                return Err(InferenceModelError::FeatureValueNotFound(
+                return Err(SnowflakeEmbedModelError::FeatureValueNotFound(
                     "pooler_output".to_string(),
                 ))
             }
@@ -112,7 +112,7 @@ impl InferenceModel {
         // Shadow with the MLMultiArray value.
         let output = output
             .multiArrayValue()
-            .ok_or(InferenceModelError::FeatureValueNotMultiArray)?;
+            .ok_or(SnowflakeEmbedModelError::FeatureValueNotMultiArray)?;
 
         // Shadow with the underlying data.
         //
@@ -123,36 +123,36 @@ impl InferenceModel {
             pooler_output.push(output.objectAtIndexedSubscript(i).floatValue());
         }
 
-        Ok(InferenceModelOutput { pooler_output })
+        Ok(SnowflakeEmbedModelOutput { pooler_output })
     }
 
     pub unsafe fn predict_with_text(
         &self,
         text: &str,
-    ) -> Result<InferenceModelOutput, InferenceModelError> {
+    ) -> Result<SnowflakeEmbedModelOutput, SnowflakeEmbedModelError> {
         let tokenizer =
-            Tokenizer::from_str(include_str!("./tokenizers/tokenizer_arctic_embed.json"))
-                .map_err(InferenceModelError::TokenizerError)?;
+            Tokenizer::from_str(include_str!("../tokenizers/tokenizer_arctic_embed.json"))
+                .map_err(SnowflakeEmbedModelError::TokenizerError)?;
 
         let text_to_embed =
             "Represent this sentence for searching relevant passages: ".to_string() + text;
         let encoding = tokenizer
             .encode(text_to_embed, true)
-            .map_err(InferenceModelError::TokenizerError)?;
+            .map_err(SnowflakeEmbedModelError::TokenizerError)?;
 
-        // If the encoding is less than 384, pad it with tokens of type 0.
+        // If the encoding is less than 512, pad it with tokens of type 0.
         let mut ids = encoding.get_ids().to_vec();
         let mut attention_mask = encoding.get_attention_mask().to_vec();
 
-        while ids.len() < 384 {
+        while ids.len() < 512 {
             ids.push(0);
         }
-        while attention_mask.len() < 384 {
+        while attention_mask.len() < 512 {
             attention_mask.push(0);
         }
 
-        if ids.len() != 384 || attention_mask.len() != 384 {
-            return Err(InferenceModelError::TokenizerTooManyTokens);
+        if ids.len() != 512 || attention_mask.len() != 512 {
+            return Err(SnowflakeEmbedModelError::TokenizerTooManyTokens);
         }
 
         self.predict(&ids, &attention_mask)
