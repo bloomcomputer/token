@@ -64,6 +64,8 @@ fn main() {
                 EMBEDDINGS.with(|embeddings| {
                     database.lock().unwrap().archive(&request.url, &request.html, embeddings, &lru);
                 });
+
+                println!("Archived {}", request.url);
                 Response::empty_204()
             },
             (GET) (/api/list_all) => {

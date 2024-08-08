@@ -11,9 +11,5 @@
     "background": {
         "service_worker": "service_worker.js",
         "type": "module"
-    },
-    "content_security_policy": {
-      "extension_pages": "script-src 'self'; object-src 'self'"
-    },
-    "options_page": "index.html"
+    }
   }

@@ -5,7 +5,6 @@ export interface IDLEntry {
 
 export type IDL = {
   STORE: [IDLEntry, void];
-  GET_ENTRIES: [void, IDLEntry[]];
 };
 
 export function idlSendMessage<K extends keyof IDL>(

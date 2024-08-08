@@ -5428,7 +5428,7 @@ var require_lodash = __commonJS((exports, module) => {
 // lib/content_script.ts
 var import_lodash = __toESM(require_lodash(), 1);
 
-// lib/content_script/unneeded_html.ts
+// lib/util/unneeded_html.ts
 function removeUnneededHTML(html) {
   const parser = new DOMParser;
   const document2 = parser.parseFromString(html, "text/html");

@@ -1,6 +1,6 @@
 import { debounce } from "lodash";
 
-import { removeUnneededHTML } from "./content_script/unneeded_html";
+import { removeUnneededHTML } from "./util/unneeded_html";
 import { idlSendMessage } from "./idl";
 
 // ##############################

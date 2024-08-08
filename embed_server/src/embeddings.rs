@@ -15,8 +15,7 @@ impl Embeddings {
     pub fn new() -> Self {
         Embeddings {
             snowflake_embed: SnowflakeEmbedModel::load(
-                "/Users/michael/Projects/smart-history/embed_server/model/SnowflakeArcticEmbed.mlmodelc/"
-                    .into(),
+                "/Users/michael/Projects/smart-history/model/SnowflakeArcticEmbed.mlmodelc/".into(),
             )
             .unwrap(),
         }

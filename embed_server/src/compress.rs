@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{io::Cursor, str::FromStr, usize};
 
 use lazy_static::lazy_static;
 use thiserror::Error;
@@ -34,11 +34,11 @@ pub fn compress_bpe_zstd(input: &str) -> Result<Vec<u8>, CompressError> {
         .flat_map(|&num| num.to_le_bytes())
         .collect::<Vec<u8>>();
 
-    zstd::bulk::compress(&ids, 0).map_err(CompressError::IOError)
+    zstd::stream::encode_all(Cursor::new(ids), 0).map_err(CompressError::IOError)
 }
 
 pub fn decompress_bpe_zstd(input: &[u8]) -> Result<String, CompressError> {
-    let ids = zstd::bulk::decompress(input, 0).map_err(CompressError::IOError)?;
+    let ids = zstd::stream::decode_all(input).map_err(CompressError::IOError)?;
 
     let mut bytes = vec![];
     for chunk in ids.chunks_exact(4) {
