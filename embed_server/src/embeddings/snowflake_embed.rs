@@ -12,6 +12,8 @@ use thiserror::Error;
 
 use super::coreml::{CoreMLError, FeatureProvider, FeatureProviderValue};
 
+const TOKEN_LENGTH: usize = 384;
+
 pub struct SnowflakeEmbedModelOutput {
     /// Technically MLMultiArray is a tensor, however "pooler_output" is 1x768.
     ///
@@ -29,8 +31,6 @@ pub enum SnowflakeEmbedModelError {
 
     #[error("Error tokenizing text")]
     TokenizerError(tokenizers::Error),
-    #[error("Tokenizer response had >512 tokens")]
-    TokenizerTooManyTokens,
 
     #[error("Feature value not found in inference output: {0}")]
     FeatureValueNotFound(String),
@@ -42,6 +42,7 @@ pub enum SnowflakeEmbedModelError {
 }
 
 pub struct SnowflakeEmbedModel {
+    tokenizer: Tokenizer,
     model: Retained<MLModel>,
 }
 
@@ -78,7 +79,13 @@ impl SnowflakeEmbedModel {
         };
 
         // Load the model from the URL
-        Ok(SnowflakeEmbedModel { model })
+        Ok(SnowflakeEmbedModel {
+            tokenizer: Tokenizer::from_str(include_str!(
+                "../tokenizers/tokenizer_arctic_embed.json"
+            ))
+            .map_err(SnowflakeEmbedModelError::TokenizerError)?,
+            model,
+        })
     }
 
     pub unsafe fn predict(
@@ -130,30 +137,27 @@ impl SnowflakeEmbedModel {
         &self,
         text: &str,
     ) -> Result<SnowflakeEmbedModelOutput, SnowflakeEmbedModelError> {
-        let tokenizer =
-            Tokenizer::from_str(include_str!("../tokenizers/tokenizer_arctic_embed.json"))
-                .map_err(SnowflakeEmbedModelError::TokenizerError)?;
-
         let text_to_embed =
             "Represent this sentence for searching relevant passages: ".to_string() + text;
-        let encoding = tokenizer
+        let encoding = self
+            .tokenizer
             .encode(text_to_embed, true)
             .map_err(SnowflakeEmbedModelError::TokenizerError)?;
 
-        // If the encoding is less than 512, pad it with tokens of type 0.
+        // If the encoding is less than token length, pad it with tokens of type 0.
         let mut ids = encoding.get_ids().to_vec();
         let mut attention_mask = encoding.get_attention_mask().to_vec();
 
-        while ids.len() < 512 {
+        while ids.len() < TOKEN_LENGTH {
             ids.push(0);
         }
-        while attention_mask.len() < 512 {
+        while attention_mask.len() < TOKEN_LENGTH {
             attention_mask.push(0);
         }
 
-        if ids.len() != 512 || attention_mask.len() != 512 {
-            return Err(SnowflakeEmbedModelError::TokenizerTooManyTokens);
-        }
+        // Truncate the input if it's too long.
+        ids.truncate(TOKEN_LENGTH);
+        attention_mask.truncate(TOKEN_LENGTH);
 
         self.predict(&ids, &attention_mask)
     }

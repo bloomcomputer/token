@@ -1,4 +1,4 @@
-use std::{io::Cursor, str::FromStr, usize};
+use std::{io::Cursor, str::FromStr};
 
 use lazy_static::lazy_static;
 use thiserror::Error;

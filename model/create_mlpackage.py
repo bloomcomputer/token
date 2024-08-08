@@ -17,7 +17,7 @@ class MyCoreMLConfig(BertCoreMLConfig):
     @property
     def inputs(self) -> OrderedDict[str, InputDescription]:
         input_descs = super().inputs
-        input_descs["input_ids"].sequence_length = 512
+        input_descs["input_ids"].sequence_length = 384
         return input_descs
 
 # The model checkpoint is passed as first argument.

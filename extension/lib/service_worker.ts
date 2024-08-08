@@ -1,3 +1,5 @@
+import { LRUMap } from "lru_map";
+
 import { idlHandler } from "./idl";
 
 // ##############################
@@ -20,7 +22,16 @@ function getAbortController(storeKey: string) {
 // MAIN
 // ##############################
 
+// Add a small URL cache.
+const urlCache = new LRUMap<string, string>(100);
+
 idlHandler("STORE", async ({ url, html }) => {
+  // Check if the URL is already in the cache.
+  if (urlCache.get(url) === html) {
+    return;
+  }
+  urlCache.set(url, html);
+
   // FIXME: Move to server.
   // Remove any tokens that would break the tokenizer.
   html = html.replaceAll(new RegExp("<\\|.*\\|>", "g"), "");
@@ -42,5 +53,4 @@ idlHandler("STORE", async ({ url, html }) => {
   }
 
   await response.text();
-  console.log(`Stored ${url}`);
 });
