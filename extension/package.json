@@ -1,0 +1,41 @@
+{
+  "name": "@smart-history/extension",
+  "module": "index.ts",
+  "type": "module",
+  "scripts": {
+    "build": "bun run build:content & bun run build:service_worker & bun run build:ui",
+    "dev": "bun run build:content -- --watch & bun run build:service_worker -- --watch & bun run watch:ui",
+    "watch:ui": "vite build && onchange 'lib/*.ts*' 'lib/**/*.ts*' 'public/*' -- vite build",
+    "build:content": "bun build lib/content_script.ts --outfile public/content_script.js",
+    "build:service_worker": "bun build lib/service_worker.ts --outfile public/service_worker.js",
+    "build:ui": "vite build",
+    "test": "vitest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/chrome": "^0.0.269",
+    "@types/lodash": "^4.17.7",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "onchange": "^7.1.0",
+    "prettier": "^3.3.3",
+    "vite": "^5.3.5",
+    "vitest": "^2.0.5"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@oneidentity/zstd-js": "^1.0.3",
+    "@types/localforage": "^0.0.34",
+    "antd": "^5.19.4",
+    "js-tiktoken": "^1.0.12",
+    "localforage": "^1.10.0",
+    "lodash": "^4.17.21",
+    "lru_map": "^0.4.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.23.8"
+  }
+}

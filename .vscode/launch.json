@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "sourceLanguages": ["swift"],
+      "args": [],
+      "cwd": "${workspaceFolder:smart-history}/embed_server",
+      "name": "Debug embed_server (embed_server)",
+      "program": "${workspaceFolder:smart-history}/embed_server/.build/debug/embed_server",
+      "preLaunchTask": "swift: Build Debug embed_server (embed_server)"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "sourceLanguages": ["swift"],
+      "args": [],
+      "cwd": "${workspaceFolder:smart-history}/embed_server",
+      "name": "Release embed_server (embed_server)",
+      "program": "${workspaceFolder:smart-history}/embed_server/.build/release/embed_server",
+      "preLaunchTask": "swift: Build Release embed_server (embed_server)"
+    }
+  ]
+}

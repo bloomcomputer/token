@@ -1,0 +1,1 @@
+export const NOMIC_API_KEY = "REDACTED_NOMIC_API_KEY";
