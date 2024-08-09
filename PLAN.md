@@ -4,6 +4,8 @@ The embed model still doesn't work on the ANE, but that's ok given the consisten
 
 Short term:
 - [X] Swap out model for Snowflake `-xs`, limit tokens to `384`.
+- [ ] Rewrite `embeddings` to be the same as `SnowflakeEmbed`.
+- [ ] Get rid of all the `unwrap` in `database.rs`.
 - [ ] Add concept of `AbortSignal` to Rust.
 - [ ] Rewrite `removeUnneededHTML`—there's still way too much garbage.
 
