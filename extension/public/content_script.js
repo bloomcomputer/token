@@ -729,10 +729,10 @@ var require_lodash = __commonJS((exports, module) => {
       }();
       var ctxClearTimeout = context.clearTimeout !== root.clearTimeout && context.clearTimeout, ctxNow = Date && Date.now !== root.Date.now && Date.now, ctxSetTimeout = context.setTimeout !== root.setTimeout && context.setTimeout;
       var { ceil: nativeCeil, floor: nativeFloor } = Math, nativeGetSymbols = Object2.getOwnPropertySymbols, nativeIsBuffer = Buffer ? Buffer.isBuffer : undefined2, nativeIsFinite = context.isFinite, nativeJoin = arrayProto.join, nativeKeys = overArg(Object2.keys, Object2), nativeMax = Math.max, nativeMin = Math.min, nativeNow = Date.now, nativeParseInt = context.parseInt, nativeRandom = Math.random, nativeReverse = arrayProto.reverse;
-      var DataView = getNative(context, "DataView"), Map = getNative(context, "Map"), Promise2 = getNative(context, "Promise"), Set2 = getNative(context, "Set"), WeakMap2 = getNative(context, "WeakMap"), nativeCreate = getNative(Object2, "create");
+      var DataView = getNative(context, "DataView"), Map = getNative(context, "Map"), Promise2 = getNative(context, "Promise"), Set = getNative(context, "Set"), WeakMap2 = getNative(context, "WeakMap"), nativeCreate = getNative(Object2, "create");
       var metaMap = WeakMap2 && new WeakMap2;
       var realNames = {};
-      var dataViewCtorString = toSource(DataView), mapCtorString = toSource(Map), promiseCtorString = toSource(Promise2), setCtorString = toSource(Set2), weakMapCtorString = toSource(WeakMap2);
+      var dataViewCtorString = toSource(DataView), mapCtorString = toSource(Map), promiseCtorString = toSource(Promise2), setCtorString = toSource(Set), weakMapCtorString = toSource(WeakMap2);
       var symbolProto = Symbol2 ? Symbol2.prototype : undefined2, symbolValueOf = symbolProto ? symbolProto.valueOf : undefined2, symbolToString = symbolProto ? symbolProto.toString : undefined2;
       function lodash(value) {
         if (isObjectLike(value) && !isArray(value) && !(value instanceof LazyWrapper)) {
@@ -2424,8 +2424,8 @@ var require_lodash = __commonJS((exports, module) => {
           return func(number);
         };
       }
-      var createSet = !(Set2 && 1 / setToArray(new Set2([, -0]))[1] == INFINITY) ? noop : function(values2) {
-        return new Set2(values2);
+      var createSet = !(Set && 1 / setToArray(new Set([, -0]))[1] == INFINITY) ? noop : function(values2) {
+        return new Set(values2);
       };
       function createToPairs(keysFunc) {
         return function(object) {
@@ -2724,7 +2724,7 @@ var require_lodash = __commonJS((exports, module) => {
         return result2;
       };
       var getTag = baseGetTag;
-      if (DataView && getTag(new DataView(new ArrayBuffer(1))) != dataViewTag || Map && getTag(new Map) != mapTag || Promise2 && getTag(Promise2.resolve()) != promiseTag || Set2 && getTag(new Set2) != setTag || WeakMap2 && getTag(new WeakMap2) != weakMapTag) {
+      if (DataView && getTag(new DataView(new ArrayBuffer(1))) != dataViewTag || Map && getTag(new Map) != mapTag || Promise2 && getTag(Promise2.resolve()) != promiseTag || Set && getTag(new Set) != setTag || WeakMap2 && getTag(new WeakMap2) != weakMapTag) {
         getTag = function(value) {
           var result2 = baseGetTag(value), Ctor = result2 == objectTag ? value.constructor : undefined2, ctorString = Ctor ? toSource(Ctor) : "";
           if (ctorString) {
@@ -5428,58 +5428,85 @@ var require_lodash = __commonJS((exports, module) => {
 // lib/content_script.ts
 var import_lodash = __toESM(require_lodash(), 1);
 
-// lib/util/unneeded_html.ts
-function removeUnneededHTML(html) {
-  const parser = new DOMParser;
-  const document2 = parser.parseFromString(html, "text/html");
-  for (const element of Array.from(document2.querySelectorAll("*"))) {
-    element.removeAttribute("style");
-    const { tagName } = element;
-    const REMOVE_TAG_NAMES = new Set([
-      "script",
-      "style",
-      "img",
-      "picture",
-      "svg",
-      "link",
-      "input"
-    ]);
-    if (REMOVE_TAG_NAMES.has(tagName.toLowerCase())) {
-      element.remove();
-      continue;
-    }
-    element.removeAttribute("class");
-    element.removeAttribute("id");
-    element.removeAttribute("role");
-    element.removeAttribute("tabindex");
-    element.removeAttribute("style");
-    for (const attr of element.getAttributeNames()) {
-      if (attr.startsWith("data-") || attr.startsWith("aria-")) {
-        element.removeAttribute(attr);
+// lib/util/extract_html.ts
+function extractHTML(bodyElement) {
+  let graph = { type: "ELEMENT", tagName: "body", children: [] };
+  function iterate(node, parent) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!node.textContent || !node.textContent.trim()) {
+        return null;
       }
+      return {
+        type: "TEXT",
+        text: node.textContent.trim().replaceAll(/\s+/g, " ").replaceAll("\n", " ")
+      };
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node instanceof HTMLElement && !node.innerText.trim()) {
+        return null;
+      }
+      if (node instanceof SVGElement) {
+        return null;
+      }
+      if (node instanceof HTMLScriptElement) {
+        return null;
+      }
+      if (node instanceof HTMLStyleElement) {
+        return null;
+      }
+      const element = node;
+      const tagName = element.tagName.toLowerCase();
+      const children = [];
+      for (const child of Array.from(element.childNodes)) {
+        const childNode = iterate(child, parent);
+        if (childNode) {
+          children.push(childNode);
+        }
+      }
+      return {
+        type: "ELEMENT",
+        tagName,
+        children
+      };
+    }
+    return null;
+  }
+  for (const child of Array.from(bodyElement.childNodes)) {
+    const childNode = iterate(child, graph);
+    if (childNode) {
+      graph.children.push(childNode);
     }
   }
-  const stack = [document2.body];
-  while (stack.length) {
-    const element = stack.pop();
-    const nodeNameAllowed = new Set(["DIV", "SPAN", "P"]);
-    if (element.childNodes.length === 0 && nodeNameAllowed.has(element.nodeName)) {
-      element.remove();
-      continue;
-    }
-    if (element.childNodes.length === 1) {
-      const child = element.childNodes[0];
-      if (nodeNameAllowed.has(element.nodeName) && nodeNameAllowed.has(child.nodeName)) {
-        element.innerHTML = child.innerHTML;
-        stack.push(element);
-        continue;
+  function simplify(node) {
+    if (node.type === "ELEMENT") {
+      if (node.children.length === 1 && node.children[0].type === "ELEMENT") {
+        return simplify(node.children[0]);
       }
+      return {
+        ...node,
+        children: node.children.map(simplify)
+      };
     }
-    for (const child of Array.from(element.childNodes)) {
-      stack.push(child);
-    }
+    return node;
   }
-  return document2.documentElement.outerHTML;
+  graph = simplify(graph);
+  function serialize(node) {
+    if (node.type === "ELEMENT") {
+      if ((node.tagName === "span" || node.tagName === "a") && node.children.every((child) => child.type === "TEXT")) {
+        return node.children.map(serialize).join(" ");
+      }
+      if (node.children.length === 0) {
+        return "";
+      }
+      const children = node.children.map(serialize).join(" ");
+      return `{${children}}`;
+    }
+    if (node.type === "TEXT") {
+      return node.text;
+    }
+    return "";
+  }
+  return graph.children.map(serialize).join("\n");
 }
 
 // lib/idl.ts
@@ -5497,10 +5524,9 @@ var sendHTMLToServiceWorker = import_lodash.debounce(() => {
   if (!url.startsWith("http")) {
     return;
   }
-  const html = document.documentElement?.innerHTML;
   idlSendMessage("STORE", {
     url,
-    html: removeUnneededHTML(html)
+    html: extractHTML(document.body)
   });
 }, 100);
 sendHTMLToServiceWorker();

@@ -8,27 +8,17 @@ class Canvas extends StatefulWidget {
 }
 
 class _CanvasState extends State<Canvas> {
-  Size origin = Size(0, 0);
-  DateTime? lastUpdateTime;
-
   List<TabData> tabs = [];
-  TabData? tempTab = null;
-
-  bool isTrackpad = false;
-  Offset? dragStart;
 
   @override
   Widget build(BuildContext context) {
-    final mediaSize = MediaQuery.of(context).size;
-
-    final renderedTabs = [...tabs, if (tempTab != null) tempTab!].map((tab) {
-      return Positioned(
-        key: Key(tab.hashCode.toString()),
-        left: tab.left - origin.width,
-        top: tab.top - origin.height,
+    final tabViews = tabs.map((tab) {
+      return Box(
+        style: Style(
+          $box.margin.right(20),
+        ),
         child: ResizableTab(
-          width: tab.width.abs(),
-          height: tab.height.abs(),
+          data: tab,
           onResize: (newWidth, newHeight) {
             setState(() {
               tab.width = newWidth;
@@ -36,94 +26,58 @@ class _CanvasState extends State<Canvas> {
             });
           },
           onMove: (dx, dy) {
-            setState(() {
-              tab.left += dx;
-              tab.top += dy;
-            });
+            // TODO
           },
         ),
       );
-    });
+    }).toList();
 
-    return Scaffold(
-      body: GestureDetector(
-        onPanStart: (details) {
-          if (details.kind == PointerDeviceKind.trackpad) {
-            setState(() {
-              isTrackpad = true;
-            });
-          }
-
-          if (details.kind == PointerDeviceKind.mouse) {
-            setState(() {
-              dragStart = details.localPosition;
-            });
-          }
-        },
-        onPanUpdate: (details) {
-          if (isTrackpad) {
-            setState(() {
-              origin = Size(
-                Math.max(origin.width - details.delta.dx, 0),
-                Math.max(origin.height - details.delta.dy, 0),
-              );
-            });
-            return;
-          }
-
-          if (dragStart == null) {
-            return;
-          }
-
-          final dragEnd = details.localPosition;
-          setState(() {
-            // Create a temporary box to show the current drag area
-            tempTab = TabData(
-              left: dragStart!.dx + origin.width,
-              top: dragStart!.dy + origin.height,
-              width: dragEnd.dx - dragStart!.dx,
-              height: dragEnd.dy - dragStart!.dy,
-            );
-          });
-        },
-        onPanEnd: (details) {
-          if (isTrackpad) {
-            setState(() {
-              isTrackpad = false;
-            });
-          }
-
-          if (dragStart == null) {
-            return;
-          }
-
-          final dragEnd = details.localPosition;
-          setState(() {
-            // Add the final box when pan ends
-            tabs = [
-              ...tabs,
-              TabData(
-                left: dragStart!.dx + origin.width,
-                top: dragStart!.dy + origin.height,
-                width: dragEnd.dx - dragStart!.dx,
-                height: dragEnd.dy - dragStart!.dy,
-              )
-            ];
-            tempTab = null;
-            dragStart = null;
-          });
-        },
-        child: Stack(
-          children: [
-            Container(
-              width: mediaSize.width,
-              height: mediaSize.height,
-              color: Colors.grey[200],
+    final list = CustomScrollView(
+      scrollDirection: Axis.horizontal,
+      slivers: [
+        SliverToBoxAdapter(
+          child: FlexBox(
+            direction: Axis.horizontal,
+            style: Style(
+              $flex.crossAxisAlignment.center(),
+              $box.padding.horizontal(100),
             ),
-            ...renderedTabs
-          ],
+            children: tabViews,
+          ),
+        ),
+      ],
+    );
+
+    return ZBox(children: [
+      Box(
+        style: Style($box.padding.top(30), $box.padding.bottom(15)),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            scrollbars: false,
+            pointerAxisModifiers: Set(),
+          ),
+          child: list,
         ),
       ),
-    );
+      GestureDetector(
+        onTap: () {
+          setState(() {
+            tabs.add(TabData(width: 800, height: 600));
+          });
+        },
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Box(
+            style: Style(
+              $box.margin.left(20),
+              $box.width(40),
+              $box.height(40),
+              $box.borderRadius(25.0),
+              $box.color(CupertinoColors.white.withAlpha((0.8 * 255).round())),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 }

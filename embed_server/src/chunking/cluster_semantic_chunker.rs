@@ -106,7 +106,7 @@ pub fn cluster_semantic_chunker<F>(
 where
     F: FnMut(&[String]) -> Vec<Vec<f32>>,
 {
-    let max_cluster_size = max_cluster_size.unwrap_or(4);
+    let max_cluster_size = max_cluster_size.unwrap_or(8);
 
     let sentences = recursive_token_chunker(text, None, None);
     let mut similarity_matrix = _get_similarity_matrix(&sentences, embeddings_func);

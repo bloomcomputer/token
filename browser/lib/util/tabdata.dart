@@ -1,15 +1,12 @@
 part of browser;
 
 class TabData {
-  double left;
-  double top;
+  final GlobalKey key;
   double width;
   double height;
 
   TabData({
-    required this.left,
-    required this.top,
     required this.width,
     required this.height,
-  });
+  }) : key = GlobalKey();
 }

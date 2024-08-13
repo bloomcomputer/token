@@ -5,21 +5,19 @@ use tokenizers::tokenizer::Tokenizer;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_core_ml::{MLFeatureProvider, MLModel};
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSArray, NSNumber, NSString, NSURL};
 
 use maplit::hashmap;
 use thiserror::Error;
 
 use super::coreml::{CoreMLError, FeatureProvider, FeatureProviderValue};
 
-const TOKEN_LENGTH: usize = 384;
+const TOKEN_LENGTH: usize = 512;
 
 pub struct SnowflakeEmbedModelOutput {
-    /// Technically MLMultiArray is a tensor, however "pooler_output" is 1x768.
-    ///
     /// If we generalize this library in the future, we'll likely need some sort
     /// of tensor implementation.
-    pub pooler_output: Vec<f32>,
+    pub embedding: Vec<f32>,
 }
 
 #[derive(Error, Debug)]
@@ -106,12 +104,12 @@ impl SnowflakeEmbedModel {
             .map_err(CoreMLError::from)
             .map_err(SnowflakeEmbedModelError::CoreMLError)?;
 
-        // Shadow with the "pooler_output" feature value.
-        let output = match output.featureValueForName(&NSString::from_str("pooler_output")) {
+        // Shadow with the "last_hidden_state" feature value.
+        let output = match output.featureValueForName(&NSString::from_str("last_hidden_state")) {
             Some(output) => output,
             None => {
                 return Err(SnowflakeEmbedModelError::FeatureValueNotFound(
-                    "pooler_output".to_string(),
+                    "last_hidden_state".to_string(),
                 ))
             }
         };
@@ -125,20 +123,36 @@ impl SnowflakeEmbedModel {
         //
         // This is likely not the most efficient way to do this, but it's the
         // most straightforward.
-        let mut pooler_output: Vec<f32> = vec![];
-        for i in 0..output.count() {
-            pooler_output.push(output.objectAtIndexedSubscript(i).floatValue());
+        let mut embedding: Vec<f32> = vec![];
+        for i in 0..384 {
+            let key = vec![
+                NSNumber::new_isize(0),
+                NSNumber::new_isize(0),
+                NSNumber::new_isize(i),
+            ];
+
+            embedding.push(
+                output
+                    .objectForKeyedSubscript(NSArray::from_vec(key).as_ref())
+                    .floatValue(),
+            );
         }
 
-        Ok(SnowflakeEmbedModelOutput { pooler_output })
+        // Set any values not in the attention mask to 0.
+        for i in 0..embedding.len() {
+            if attention_mask[i] == 0 {
+                embedding[i] = 0.0;
+            }
+        }
+
+        Ok(SnowflakeEmbedModelOutput { embedding })
     }
 
     pub unsafe fn predict_with_text(
         &self,
         text: &str,
     ) -> Result<SnowflakeEmbedModelOutput, SnowflakeEmbedModelError> {
-        let text_to_embed =
-            "Represent this sentence for searching relevant passages: ".to_string() + text;
+        let text_to_embed = text;
         let encoding = self
             .tokenizer
             .encode(text_to_embed, true)

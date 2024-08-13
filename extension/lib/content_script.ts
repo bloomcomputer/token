@@ -1,6 +1,6 @@
 import { debounce } from "lodash";
 
-import { removeUnneededHTML } from "./util/unneeded_html";
+import { extractHTML } from "./util/extract_html";
 import { idlSendMessage } from "./idl";
 
 // ##############################
@@ -13,13 +13,11 @@ const sendHTMLToServiceWorker = debounce(() => {
     return;
   }
 
-  const html = document.documentElement?.innerHTML;
-
   idlSendMessage("STORE", {
     url,
-    html: removeUnneededHTML(html),
+    html: extractHTML(document.body as HTMLBodyElement),
   });
-}, 100);
+}, 2000);
 
 // ##############################
 // MAIN

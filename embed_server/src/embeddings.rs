@@ -37,7 +37,7 @@ impl Embeddings {
 
             let output = self.snowflake_embed.predict_with_text(input);
             match output {
-                Ok(output) => embeddings.push(output.pooler_output),
+                Ok(output) => embeddings.push(output.embedding),
                 // FIXME(mbullington): This should return Result<?> instead.
                 Err(e) => println!("Error: {:?} {:?}", input, e),
             }

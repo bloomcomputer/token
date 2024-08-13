@@ -1,78 +1,95 @@
 part of browser;
 
-class ResizableTab extends StatefulWidget {
-  final double width;
-  final double height;
+class ResizableTab extends StatelessWidget {
+  final TabData data;
+
   final Function(double, double) onResize;
   final Function(double, double) onMove;
 
   const ResizableTab({
     super.key,
-    required this.width,
-    required this.height,
+    required this.data,
     required this.onResize,
     required this.onMove,
   });
 
   @override
-  State<ResizableTab> createState() => _ResizableTabState();
-}
-
-class _ResizableTabState extends State<ResizableTab> {
-  late double width;
-  late double height;
-
-  @override
-  void initState() {
-    super.initState();
-    width = widget.width;
-    height = widget.height;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.blue, width: 2),
-          ),
+    final width = data.width;
+    final height = data.height;
+
+    final containerStyle = Style(
+      $box.width(width),
+      $box.height(height),
+      $box.shadows(<BoxShadow>[
+        BoxShadow(
+          color: CupertinoColors.black.withAlpha((0.04 * 255).floor()),
+          offset: Offset(0, 0),
+          blurRadius: 8,
+          spreadRadius: 2,
         ),
-        Positioned(
-          left: 0,
-          top: 0,
-          right: 0,
-          child: GestureDetector(
-            onPanUpdate: (details) {
-              widget.onMove(details.delta.dx, details.delta.dy);
-            },
-            child: Container(
-              height: 20,
-              color: Colors.blue,
-            ),
-          ),
+        BoxShadow(
+          color: CupertinoColors.black.withAlpha((0.08 * 255).floor()),
+          offset: Offset(0, 0),
+          blurRadius: 2,
+          spreadRadius: 1,
+        ),
+      ]),
+      $box.shape.continuousRectangle(
+        borderRadius: BorderRadius.all(Radius.circular(9.0)),
+      ),
+    );
+
+    final headerStyle = Style(
+      $box.width(width),
+      $box.height(35),
+      $box.color(Color.fromRGBO(45, 45, 45, 0.95)),
+      $box.borderDirectional
+          .bottom(width: 1.0, color: CupertinoColors.white.withAlpha(25)),
+      $box.borderRadiusDirectional.top(9),
+    );
+
+    return FlexBox(style: containerStyle, direction: Axis.vertical, children: [
+      GestureDetector(
+        onPanUpdate: (details) {
+          onMove(details.delta.dx, details.delta.dy);
+        },
+        child: Box(style: headerStyle),
+      ),
+      ZBox(children: [
+        InlineWebViewMacOs(
+          key: data.key,
+          width: width.floorToDouble(),
+          height: height.floorToDouble() - 35,
+          onWebViewCreated: (controller) {
+            print('WebView created');
+            controller
+                .loadUrl(
+                    urlRequest:
+                        URLRequest(url: Uri.parse('https://google.com/')))
+                .then((_) {
+              print('WebView loaded');
+            });
+          },
         ),
         Positioned(
           right: 0,
           bottom: 0,
           child: GestureDetector(
             onPanUpdate: (details) {
-              setState(() {
-                width += details.delta.dx;
-                height += details.delta.dy;
-                widget.onResize(width, height);
-              });
+              onResize(
+                width + details.delta.dx,
+                height + 2 * details.delta.dy,
+              );
             },
             child: Container(
               width: 20,
               height: 20,
-              color: Colors.blue,
+              color: _kTransparent,
             ),
           ),
         ),
-      ],
-    );
+      ])
+    ]);
   }
 }

@@ -23,14 +23,12 @@ pub struct Archive {
 }
 
 fn _compressed_chunks_from_html(
-    url: &str,
     html: &str,
     embeddings: &Embeddings,
     embeddings_lru_cache: &Mutex<EmbeddingsLruCache>,
 ) -> Vec<CompressedChunk> {
     let sentences = cluster_semantic_chunker(
         html,
-        /* embeddings_func: */
         |input| {
             // Get the embeddings for the input.
             unsafe { embeddings.get_embeddings(input, embeddings_lru_cache) }
@@ -38,17 +36,10 @@ fn _compressed_chunks_from_html(
         /* max_cluster_size: */ None,
     );
 
-    // Prepend each sentence with {url}\n\n.
-    let prepended_sentences = sentences
-        .iter()
-        .map(|sentence| format!("{}\n\n{}", url, sentence))
-        .collect::<Vec<_>>();
-
-    let embeddings =
-        unsafe { embeddings.get_embeddings(&prepended_sentences, embeddings_lru_cache) };
+    let embeddings = unsafe { embeddings.get_embeddings(&sentences, embeddings_lru_cache) };
 
     let mut compressed_chunks = Vec::new();
-    for (sentence, embedding) in prepended_sentences.iter().zip(embeddings.iter()) {
+    for (sentence, embedding) in sentences.iter().zip(embeddings.iter()) {
         let compressed = compress_bpe_zstd(sentence).unwrap();
         compressed_chunks.push(CompressedChunk {
             compressed,
@@ -101,7 +92,7 @@ impl Database {
             }
         }
 
-        let chunks = _compressed_chunks_from_html(url, html, embeddings, embeddings_lru_cache);
+        let chunks = _compressed_chunks_from_html(html, embeddings, embeddings_lru_cache);
         let archive = Archive { chunks };
 
         let json_encoded_archive = serde_json::to_string(&archive).unwrap();
