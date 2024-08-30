@@ -7,7 +7,7 @@ Short term:
 - [ ] Rewrite `embeddings` to be the same as `SnowflakeEmbed`.
 - [ ] Get rid of all the `unwrap` in `database.rs`.
 - [ ] Add concept of `AbortSignal` to Rust.
-- [ ] Rewrite `removeUnneededHTML`—there's still way too much garbage.
+- [X] Rewrite `removeUnneededHTML`—there's still way too much garbage.
 
 # M1: Now it works!
 

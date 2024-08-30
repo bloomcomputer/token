@@ -1,41 +1,11 @@
 use std::collections::HashMap;
-use std::os::raw::c_void;
-use std::ptr::NonNull;
 
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
-use objc2_core_ml::{MLFeatureProvider, MLFeatureValue, MLMultiArray, MLMultiArrayDataType};
-use objc2_foundation::{NSArray, NSNumber, NSObject, NSObjectProtocol, NSSet, NSString};
+use objc2_core_ml::{MLFeatureProvider, MLFeatureValue};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSSet, NSString};
 
-use super::CoreMLError;
-
-unsafe fn _create_multi_array(
-    data: &[Retained<NSNumber>],
-    data_type: MLMultiArrayDataType,
-) -> Result<Retained<MLMultiArray>, CoreMLError> {
-    let shape = NSArray::<NSNumber>::from_id_slice(&[
-        NSNumber::new_i64(1),
-        NSNumber::new_i64(data.len() as i64),
-    ]);
-
-    let strides = NSArray::<NSNumber>::from_id_slice(&[
-        NSNumber::new_u64(data.len() as u64),
-        // The last stride is always 1.
-        NSNumber::new_u64(1),
-    ]);
-
-    let ns_data = NSArray::<NSNumber>::from_id_slice(data);
-
-    MLMultiArray::initWithDataPointer_shape_dataType_strides_deallocator_error(
-        MLMultiArray::alloc(),
-        unsafe { NonNull::new_unchecked(Retained::as_ptr(&ns_data) as *mut c_void) },
-        &shape,
-        data_type,
-        &strides,
-        None,
-    )
-    .map_err(|e| e.into())
-}
+use super::{CoreMLError, MultiArray};
 
 #[derive(Clone)]
 pub enum FeatureProviderValue<'a> {
@@ -46,29 +16,10 @@ impl FeatureProviderValue<'_> {
     unsafe fn to_featurevalue_nsobject(&self) -> Result<Retained<NSObject>, CoreMLError> {
         match self {
             FeatureProviderValue::MultiArrayU32(data) => {
-                // If any of the values are larger than i32, we can't convert them to NSNumber.
-                if data.iter().any(|&x| x > i32::MAX as u32) {
-                    return Err(CoreMLError::U32ValueTooLarge);
-                }
-
-                let ns_data = data
-                    .iter()
-                    .map(|&x| NSNumber::new_i32(x as i32))
-                    .collect::<Vec<_>>();
-
-                let multi_array = _create_multi_array(&ns_data, MLMultiArrayDataType::Int32)?;
-
-                // SAFETY: This follows the rough guidance of the objc2 crate for marking
-                // a method as safe.
-                //
-                // 1. No raw pointers.
-                // 2. No combinatorial arguments (i.e. variadic arguments that rely on each other).
-                // 3. No known exceptions based on input.
-                //    a. This is mitigated since we know we're creating a multi array.
-                let feature_value =
-                    unsafe { MLFeatureValue::featureValueWithMultiArray(&multi_array) };
-
-                Ok(Retained::<MLFeatureValue>::into_super(feature_value))
+                let multi_array = MultiArray::from_u32_slice_1d(data)?;
+                Ok(Retained::<MLFeatureValue>::into_super(
+                    multi_array.to_featurevalue(),
+                ))
             }
         }
     }

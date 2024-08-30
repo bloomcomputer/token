@@ -18,18 +18,6 @@ thread_local! {
     static EMBEDDINGS: Embeddings = Embeddings::new();
 }
 
-fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
-    // Calculate the dot product.
-    let dot_product = a.iter().zip(b.iter()).map(|(a, b)| a * b).sum::<f32>();
-
-    // Calculate the magnitudes.
-    let magnitude_a = a.iter().map(|x| x * x).sum::<f32>().sqrt();
-    let magnitude_b = b.iter().map(|x| x * x).sum::<f32>().sqrt();
-
-    // Calculate the cosine similarity.
-    dot_product / (magnitude_a * magnitude_b)
-}
-
 fn main() {
     println!("Starting server on http://localhost:11434");
 
@@ -71,6 +59,8 @@ fn main() {
 
                 let data = request.data().expect("Failed to read request body");
                 let request_info: RequestType = serde_json::from_reader(data).expect("Failed to parse JSON");
+
+                println!("Embedded {}", request_info.html);
 
                 // Archive the page in the database.
                 EMBEDDINGS.with(|embeddings| {
