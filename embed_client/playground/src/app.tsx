@@ -1,64 +1,23 @@
-"use client";
-
-import { useState } from "react";
-import Anthropic from "@anthropic-ai/sdk";
-
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { TextBlock, TextDelta } from "@anthropic-ai/sdk/resources/messages.mjs";
+
+import Anthropic from "@anthropic-ai/sdk";
+import type {
+  TextBlock,
+  TextDelta,
+} from "@anthropic-ai/sdk/resources/messages.mjs";
+
+import { Input } from "./ui/input";
+import { Button } from "./ui/button";
+import { Card, CardContent } from "./ui/card";
+import { Skeleton } from "./ui/skeleton";
+import { getPrompts } from "@browser/prompts";
 
 const client = new Anthropic({
   dangerouslyAllowBrowser: true,
   apiKey:
     "REDACTED_ANTHROPIC_API_KEY",
 });
-
-const SYSTEM_PROMPT = (chunks: SimilarChunk[]) =>
-  `
-You are an expert research assistant and helpful AI tool in a user’s browser.
-
-As a user bookmarks web pages, these pages are sorted and added to a user’s personal search engine. You will be given relevant chunks as pairs of (url, broken HTML).
-
-Then, given a user query, respond in a way that is: factual, helpful, extrapolates user intent.
-
-You should be terse in your answers and not use external knowledge.
-
-DO NOT hallucinate or make up information not available in the chunks. If a chunks URL doesn’t seem relevant, for instance: if a user asks for shopping, but the URL is for an algorithm, don’t include information from it.
-
-# Chunks
-
-${chunks
-  .map(
-    (chunk, i) => `
-## Chunk ${i + 1}
-
-URL: ${chunk.url}
-Content:
-\`\`\`html
-${chunk.html.replaceAll(chunk.url, "")}
-\`\`\`
-`
-  )
-  .join("\n\n")}
-`.trim();
-
-const USER_PROMPT = (query: string) => `
-# Task
-
-This is the user’s query:
-\`\`\`
-${query}
-\`\`\`
-
-Respond using only relevant information from the chunks. Do not respond with HTML, use Markdown and references at the end of paragraphs (i.e. [1][3], etc...)
-
-Do not use the word chunks in your response--it is a technical term and not user-friendly.
-
-\`\`\`markdown
-`;
 
 interface SimilarChunk {
   url: string;
@@ -71,7 +30,7 @@ interface ResponseType {
   similar_chunks: SimilarChunk[];
 }
 
-export function PerplexityLike() {
+export function App() {
   const [query, setQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<SimilarChunk[]>([]);
@@ -104,10 +63,12 @@ export function PerplexityLike() {
     setSearchResults(json.similar_chunks);
 
     setIsGeneratingAnswer(true);
+
+    const prompts = getPrompts(json.similar_chunks, query);
     const stream = await client.messages.create({
       max_tokens: 1024,
-      system: SYSTEM_PROMPT(json.similar_chunks),
-      messages: [{ role: "user", content: USER_PROMPT(query) }],
+      system: prompts.system,
+      messages: [{ role: "user", content: prompts.user }],
       model: "claude-3-5-sonnet-20240620",
       stream: true,
     });
@@ -115,6 +76,8 @@ export function PerplexityLike() {
     let accum = "";
     for await (const messageStreamEvent of stream) {
       if (messageStreamEvent.type === "content_block_start") {
+        setIsGeneratingAnswer(false);
+
         console.log(messageStreamEvent.content_block);
         accum += (messageStreamEvent.content_block as TextBlock).text;
         setAnswer(accum);
@@ -127,7 +90,6 @@ export function PerplexityLike() {
       }
 
       if (messageStreamEvent.type === "content_block_stop") {
-        setIsGeneratingAnswer(false);
         break;
       }
     }

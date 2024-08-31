@@ -1,5 +1,5 @@
 {
-  "name": "@smart-history/extension",
+  "name": "@browser/embed_extension",
   "module": "index.ts",
   "type": "module",
   "scripts": {
