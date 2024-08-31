@@ -17,6 +17,13 @@ mod compress;
 mod database;
 mod embeddings;
 
+fn with_cors(response: Response) -> Response {
+    response
+        .with_additional_header("Access-Control-Allow-Origin", "*")
+        .with_additional_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+        .with_additional_header("Access-Control-Allow-Headers", "Content-Type")
+}
+
 thread_local! {
     static EMBEDDINGS: Embeddings = Embeddings::new();
 }
@@ -31,6 +38,11 @@ fn main() {
     let lru = Mutex::new(EmbeddingsLruCache::new(NonZeroUsize::new(1000).unwrap()));
 
     rouille::start_server("localhost:11434", move |request: &Request| {
+        // Add CORS headers for OPTIONS.
+        if request.method() == "OPTIONS" {
+            return with_cors(Response::text(""));
+        }
+
         router!(request,
             (POST) (/api/embed) => {
                 #[derive(Deserialize)]
@@ -49,9 +61,9 @@ fn main() {
                     unsafe { embeddings.get_embeddings(&request.input, &lru) }
                 });
 
-                Response::json(&ResponseType {
+                with_cors(Response::json(&ResponseType {
                     embeddings: output,
-                })
+                }))
             },
             (POST) (/api/archive) => {
                 #[derive(Deserialize)]
@@ -72,7 +84,7 @@ fn main() {
 
                 println!("Archived {}", request_info.url);
 
-                Response::empty_204()
+                with_cors(Response::empty_204())
             },
             (POST) (/api/get) => {
                 #[derive(Deserialize)]
@@ -138,10 +150,10 @@ fn main() {
                     }
                 }).collect();
 
-                Response::json(&ResponseType {
+                with_cors(Response::json(&ResponseType {
                     embeddings: output[0].clone(),
                     similar_chunks,
-                })
+                }))
             },
             (GET) (/api/list_all) => {
                 #[derive(Serialize)]
@@ -166,9 +178,9 @@ fn main() {
                     }).collect::<Vec<_>>()
                 }).collect();
 
-                Response::json(&ResponseType {
+                with_cors(Response::json(&ResponseType {
                     chunks: values
-                })
+                }))
             },
             _ => Response::empty_404()
         )
