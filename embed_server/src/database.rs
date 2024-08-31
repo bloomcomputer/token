@@ -23,6 +23,7 @@ pub struct Archive {
 }
 
 fn _compressed_chunks_from_html(
+    url: &str,
     html: &str,
     embeddings: &Embeddings,
     embeddings_lru_cache: &Mutex<EmbeddingsLruCache>,
@@ -35,6 +36,12 @@ fn _compressed_chunks_from_html(
         },
         /* max_cluster_size: */ None,
     );
+
+    // Prepend url\n to the sentences.
+    let sentences: Vec<String> = sentences
+        .into_iter()
+        .map(|s| format!("{}\n{}", url, s))
+        .collect();
 
     let embeddings = unsafe { embeddings.get_embeddings(&sentences, embeddings_lru_cache) };
 
@@ -92,7 +99,7 @@ impl Database {
             }
         }
 
-        let chunks = _compressed_chunks_from_html(html, embeddings, embeddings_lru_cache);
+        let chunks = _compressed_chunks_from_html(url, html, embeddings, embeddings_lru_cache);
         let archive = Archive { chunks };
 
         let json_encoded_archive = serde_json::to_string(&archive).unwrap();

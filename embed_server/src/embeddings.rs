@@ -1,9 +1,5 @@
-mod coreml;
-mod snowflake_embed;
-
+use arctic_silicon::SnowflakeEmbedModel;
 use std::sync::Mutex;
-
-use snowflake_embed::SnowflakeEmbedModel;
 
 pub type EmbeddingsLruCache = lru::LruCache<String, Vec<f32>>;
 
@@ -15,7 +11,7 @@ impl Embeddings {
     pub fn new() -> Self {
         Embeddings {
             snowflake_embed: SnowflakeEmbedModel::load(
-                "/Users/michael/Projects/browser/model/SnowflakeArcticEmbed.mlmodelc/".into(),
+                "/Users/michael/Projects/browser/arctic_silicon/model/SnowflakeArcticEmbed.mlmodelc/".into(),
             )
             .unwrap(),
         }

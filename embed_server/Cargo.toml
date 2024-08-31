@@ -6,21 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-
-# Objective-C interop and CoreML bindings.
-objc2 = { version = "0.5.2", features = ["exception"] }
-objc2-foundation = { version = "0.2.2", features = [
-    "NSSet",
-    "NSString",
-    "NSURL",
-] }
-objc2-core-ml = { version = "0.2.2", features = [
-    "MLFeatureProvider",
-    "MLMultiArray",
-    "MLFeatureValue",
-    "MLModel",
-    "block2",
-] }
+arctic_silicon = { path = "../arctic_silicon" }
 
 # Tokenizer and encoding.
 tokenizers = "0.19.1"
@@ -28,8 +14,6 @@ zstd = "0.13.2"
 
 # Math libraries.
 nalgebra = "0.33.0"
-# Vector database based on HNSW.
-instant-distance = "0.6.1"
 
 # Key/value store.
 sled = "0.34.7"

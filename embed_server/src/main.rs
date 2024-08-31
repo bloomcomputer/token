@@ -5,10 +5,13 @@ use std::{num::NonZeroUsize, path::PathBuf};
 use rouille::{router, Request, Response};
 use serde::{Deserialize, Serialize};
 
+use arctic_silicon::cosine_similarity;
+
 use compress::decompress_bpe_zstd;
 use database::Database;
 use embeddings::{Embeddings, EmbeddingsLruCache};
 
+mod bm25;
 mod chunking;
 mod compress;
 mod database;
@@ -109,6 +112,10 @@ fn main() {
                     let chunks = archive.chunks;
                     for chunk in chunks {
                         let similarity = cosine_similarity(&output[0], &chunk.embeddings);
+                        // Don't cache the decompressed chunk, so we can let the memory be freed.
+                        let fulltext_similarity = bm25::normalized_bm25_score(&decompress_bpe_zstd(&chunk.compressed).unwrap(), &request_info.search);
+
+                        let similarity = similarity * 0.7 + fulltext_similarity * 0.3;
                         chunks_compressed.push(SimilarChunkCompressed {
                             url: url.clone(),
                             compressed: chunk.compressed,
