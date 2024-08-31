@@ -65,7 +65,7 @@ packages:
   flutter_inline_webview_macos:
     dependency: "direct main"
     description:
-      path: "../packages/flutter_inline_webview_macos"
+      path: "../flutter_inline_webview_macos"
       relative: true
     source: path
     version: "0.0.7"
