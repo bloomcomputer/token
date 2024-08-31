@@ -16,12 +16,6 @@ This is around adding RAG & a data visualization app.
 - [ ] Add evals
 - [ ] Don't hardcode a path for the mlmodelc
 
-# M2: Share it with Keeyen
-
-At this stage, we'll want to hook up the RAG to Claude 3.5 Turbo, and package the app in a way where Keeyen could use it.
-
-- [ ] Package it in "app" form.
-
 # M3: Create web browser?
 
 # Out of scope / worth noting
