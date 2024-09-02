@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import Anthropic from "@anthropic-ai/sdk";
+import { CohereClient } from "cohere-ai";
+
 import type {
   TextBlock,
   TextDelta,
@@ -11,12 +13,16 @@ import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { Skeleton } from "./ui/skeleton";
-import { getPrompts } from "@browser/prompts";
+import { getPrompts, getRewritingPrompt } from "@browser/prompts";
 
 const client = new Anthropic({
   dangerouslyAllowBrowser: true,
   apiKey:
     "REDACTED_ANTHROPIC_API_KEY",
+});
+
+const cohereClient = new CohereClient({
+  token: "REDACTED_COHERE_API_KEY",
 });
 
 interface SimilarChunk {
@@ -32,6 +38,7 @@ interface ResponseType {
 
 export function App() {
   const [query, setQuery] = useState("");
+  const [rewrittenQueries, setRewrittenQueries] = useState<string[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<SimilarChunk[]>([]);
   const [isGeneratingAnswer, setIsGeneratingAnswer] = useState(false);
@@ -44,27 +51,104 @@ export function App() {
     setAnswer("");
     setExpandedResults([]);
 
-    const res = await fetch("http://localhost:11434/api/get", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ search: query, k: 6 }),
+    // Rewrite queries.
+    const rewritten_query = await client.messages.create({
+      max_tokens: 1024,
+      messages: [{ role: "user", content: getRewritingPrompt(query).user }],
+      model: "claude-3-haiku-20240307",
+      temperature: 0.3,
     });
 
-    if (!res.ok) {
-      console.error("Failed to fetch search results");
-      setIsSearching(false);
-      return;
+    const queries: { queries: string[] } = JSON.parse(
+      (rewritten_query.content[0] as TextBlock).text
+        .split("<response>")
+        .join("")
+        .split("</response>")
+        .join("")
+    );
+
+    setRewrittenQueries(queries.queries);
+
+    const resultsDuplicated = (
+      await Promise.all(
+        [query, ...queries.queries].map(async (q) => {
+          const res = await fetch("http://localhost:11434/api/get", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ search: q, k: 20 }),
+          });
+
+          if (!res.ok) {
+            console.error("Failed to fetch search results");
+            return [];
+          }
+
+          const json: ResponseType = await res.json();
+          return json.similar_chunks;
+        })
+      )
+    )
+      .flat()
+      .filter((entry) => {
+        // Remove any entries that have localhost.
+        return !entry.url.includes("localhost");
+      });
+
+    // Combine and deduplicate search results.
+    const namedSet = new Set<string>();
+    const results: SimilarChunk[] = [];
+    for (const result of resultsDuplicated) {
+      if (!namedSet.has(result.url)) {
+        namedSet.add(result.url);
+        results.push(result);
+      } else {
+        const existing = results.find((r) => r.url === result.url);
+        if (existing && result.similarity > existing.similarity) {
+          existing.similarity = result.similarity;
+        }
+      }
     }
 
-    const json: ResponseType = await res.json();
+    // Sort by similarity so highest similarity is first.
+    results.sort((a, b) => b.similarity - a.similarity);
+
+    // Truncate to top 20.
+    results.splice(20);
+
+    // Set all similarities to 0.
+    results.forEach((result) => {
+      result.similarity = 0;
+    });
+
+    // Rerank using Cohere.
+    const rerank = await cohereClient.rerank({
+      documents: results.map((result) => ({
+        url: result.url,
+        text: result.html,
+      })),
+      query,
+      topN: 6,
+      model: "rerank-english-v3.0",
+    });
+
+    for (const doc of rerank.results) {
+      results[doc.index].similarity = doc.relevanceScore;
+    }
+
+    // Sort by similarity so highest similarity is first.
+    results.sort((a, b) => b.similarity - a.similarity);
+
+    // Truncate to top 6.
+    results.splice(6);
+
     setIsSearching(false);
-    setSearchResults(json.similar_chunks);
+    setSearchResults(results);
 
     setIsGeneratingAnswer(true);
 
-    const prompts = getPrompts(json.similar_chunks, query);
+    const prompts = getPrompts(results, query);
     const stream = await client.messages.create({
       max_tokens: 1024,
       system: prompts.system,
@@ -78,13 +162,11 @@ export function App() {
       if (messageStreamEvent.type === "content_block_start") {
         setIsGeneratingAnswer(false);
 
-        console.log(messageStreamEvent.content_block);
         accum += (messageStreamEvent.content_block as TextBlock).text;
         setAnswer(accum);
       }
 
       if (messageStreamEvent.type === "content_block_delta") {
-        console.log(messageStreamEvent);
         accum += (messageStreamEvent.delta as TextDelta).text;
         setAnswer(accum);
       }
@@ -124,6 +206,19 @@ export function App() {
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-3/4" />
         </div>
+      )}
+
+      {rewrittenQueries.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <h2 className="text-xl font-bold mb-2">Rewritten Queries</h2>
+            {rewrittenQueries.map((query, index) => (
+              <div key={index} className="mb-2">
+                <h3 className="text-lg font-semibold text-blue-600">{query}</h3>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       )}
 
       {searchResults.length > 0 && (
