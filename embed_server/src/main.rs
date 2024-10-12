@@ -1,8 +1,8 @@
 use std::str::FromStr;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::{num::NonZeroUsize, path::PathBuf};
 
-use rouille::{router, Request, Response};
+use actix_web::{get, post, web, App, HttpResponse, HttpServer, Responder};
 use serde::{Deserialize, Serialize};
 
 use arctic_silicon::cosine_similarity;
@@ -16,173 +16,192 @@ mod chunking;
 mod compress;
 mod database;
 mod embeddings;
-
-fn with_cors(response: Response) -> Response {
-    response
-        .with_additional_header("Access-Control-Allow-Origin", "*")
-        .with_additional_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
-        .with_additional_header("Access-Control-Allow-Headers", "Content-Type")
-}
+mod inference;
 
 thread_local! {
     static EMBEDDINGS: Embeddings = Embeddings::new();
 }
 
-fn main() {
-    println!("Starting server on http://localhost:11434");
+#[derive(Deserialize)]
+struct EmbedRequest {
+    input: Vec<String>,
+}
 
-    let database = Mutex::new(Database::new(
-        &PathBuf::from_str("/Users/michael/.embed_server").unwrap(),
-    ));
-    // Use an LRU cache to store embeddings.
-    let lru = Mutex::new(EmbeddingsLruCache::new(NonZeroUsize::new(1000).unwrap()));
+#[post("/api/embed")]
+async fn embed(
+    lru: web::Data<Arc<Mutex<EmbeddingsLruCache>>>,
+    request: web::Json<EmbedRequest>,
+) -> impl Responder {
+    #[derive(Serialize)]
+    struct EmbedResponse {
+        embeddings: Vec<Vec<f32>>,
+    }
 
-    rouille::start_server("localhost:11434", move |request: &Request| {
-        // Add CORS headers for OPTIONS.
-        if request.method() == "OPTIONS" {
-            return with_cors(Response::text(""));
-        }
+    let output =
+        EMBEDDINGS.with(|embeddings| unsafe { embeddings.get_embeddings(&request.input, &lru) });
+    web::Json(EmbedResponse { embeddings: output })
+}
 
-        router!(request,
-            (POST) (/api/embed) => {
-                #[derive(Deserialize)]
-                struct RequestType {
-                    input: Vec<String>,
-                }
+#[derive(Deserialize)]
+struct ArchiveRequest {
+    url: String,
+    html: String,
+}
 
-                #[derive(Serialize)]
-                struct ResponseType {
-                    embeddings: Vec<Vec<f32>>,
-                }
+#[post("/api/archive")]
+async fn archive(
+    database: web::Data<Arc<Mutex<Database>>>,
+    lru: web::Data<Arc<Mutex<EmbeddingsLruCache>>>,
+    request: web::Json<ArchiveRequest>,
+) -> impl Responder {
+    println!("Embedded {}", request.html);
 
-                let data = request.data().expect("Failed to read request body");
-                let request: RequestType = serde_json::from_reader(data).expect("Failed to parse JSON");
-                let output = EMBEDDINGS.with(|embeddings| {
-                    unsafe { embeddings.get_embeddings(&request.input, &lru) }
-                });
+    EMBEDDINGS.with(|embeddings| {
+        database
+            .lock()
+            .unwrap()
+            .archive(&request.url, &request.html, embeddings, &lru);
+    });
 
-                with_cors(Response::json(&ResponseType {
-                    embeddings: output,
-                }))
-            },
-            (POST) (/api/archive) => {
-                #[derive(Deserialize)]
-                struct RequestType {
-                    url: String,
-                    html: String
-                }
+    println!("Archived {}", request.url);
 
-                let data = request.data().expect("Failed to read request body");
-                let request_info: RequestType = serde_json::from_reader(data).expect("Failed to parse JSON");
+    HttpResponse::NoContent().finish()
+}
 
-                println!("Embedded {}", request_info.html);
+#[derive(Deserialize)]
+struct GetRequest {
+    search: String,
+    k: usize,
+}
 
-                // Archive the page in the database.
-                EMBEDDINGS.with(|embeddings| {
-                    database.lock().unwrap().archive(&request_info.url, &request_info.html, embeddings, &lru);
-                });
+#[post("/api/get")]
+async fn get(
+    database: web::Data<Arc<Mutex<Database>>>,
+    lru: web::Data<Arc<Mutex<EmbeddingsLruCache>>>,
+    request: web::Json<GetRequest>,
+) -> impl Responder {
+    struct SimilarChunkCompressed {
+        url: String,
+        compressed: Vec<u8>,
+        similarity: f32,
+    }
 
-                println!("Archived {}", request_info.url);
+    #[derive(Serialize)]
+    struct SimilarChunk {
+        url: String,
+        html: String,
+        similarity: f32,
+    }
 
-                with_cors(Response::empty_204())
-            },
-            (POST) (/api/get) => {
-                #[derive(Deserialize)]
-                struct RequestType {
-                    search: String,
-                    k: usize,
-                }
+    #[derive(Serialize)]
+    struct GetResponse {
+        embeddings: Vec<f32>,
+        similar_chunks: Vec<SimilarChunk>,
+    }
 
-                struct SimilarChunkCompressed {
-                    url: String,
-                    compressed: Vec<u8>,
-                    similarity: f32,
-                }
+    let mut chunks_compressed = Vec::<SimilarChunkCompressed>::new();
 
-                #[derive(Serialize)]
-                struct SimilarChunk {
-                    url: String,
-                    html: String,
-                    similarity: f32,
-                }
-
-                #[derive(Serialize)]
-                struct ResponseType {
-                    embeddings: Vec<f32>,
-                    similar_chunks: Vec<SimilarChunk>,
-                }
-
-                let data = request.data().expect("Failed to read request body");
-                let request_info: RequestType = serde_json::from_reader(data).expect("Failed to parse JSON");
-
-                let mut chunks_compressed = Vec::<SimilarChunkCompressed>::new();
-                let output = EMBEDDINGS.with(|embeddings| {
-                    unsafe { embeddings.get_embeddings(&["Represent this sentence for searching relevant passages: ".to_string() + &request_info.search], &lru) }
-                });
-
-               for (url, archive) in database.lock().unwrap().list_all() {
-                    let chunks = archive.chunks;
-                    for chunk in chunks {
-                        let similarity = cosine_similarity(&output[0], &chunk.embeddings);
-                        // Don't cache the decompressed chunk, so we can let the memory be freed.
-                        let fulltext_similarity = bm25::normalized_bm25_score(&decompress_bpe_zstd(&chunk.compressed).unwrap(), &request_info.search);
-
-                        let similarity = similarity * 0.7 + fulltext_similarity * 0.3;
-                        chunks_compressed.push(SimilarChunkCompressed {
-                            url: url.clone(),
-                            compressed: chunk.compressed,
-                            similarity
-                        });
-                    }
-                }
-
-                // Sort by descending similarity.
-                chunks_compressed.sort_by(|a, b| {
-                    b.similarity.partial_cmp(&a.similarity).unwrap()
-                });
-
-                // Decompress the top k chunks.
-                let similar_chunks = chunks_compressed.into_iter().take(request_info.k).map(|chunk| {
-                    SimilarChunk {
-                        url: chunk.url.clone(),
-                        html: decompress_bpe_zstd(&chunk.compressed).unwrap(),
-                        similarity: chunk.similarity
-                    }
-                }).collect();
-
-                with_cors(Response::json(&ResponseType {
-                    embeddings: output[0].clone(),
-                    similar_chunks,
-                }))
-            },
-            (GET) (/api/list_all) => {
-                #[derive(Serialize)]
-                struct ResponseChunk {
-                    url: String,
-                    html: String,
-                    embeddings: Vec<f32>
-                }
-
-                #[derive(Serialize)]
-                struct ResponseType {
-                    chunks: Vec<ResponseChunk>
-                }
-
-                let values: Vec<ResponseChunk> = database.lock().unwrap().list_all().into_iter().flat_map(|(url, archive)| {
-                    archive.chunks.into_iter().map(|chunk| {
-                        ResponseChunk {
-                            url: url.clone(),
-                            html: decompress_bpe_zstd(&chunk.compressed).unwrap(),
-                            embeddings: chunk.embeddings
-                        }
-                    }).collect::<Vec<_>>()
-                }).collect();
-
-                with_cors(Response::json(&ResponseType {
-                    chunks: values
-                }))
-            },
-            _ => Response::empty_404()
+    let output = EMBEDDINGS.with(|embeddings| unsafe {
+        embeddings.get_embeddings(
+            &[format!(
+                "Represent this sentence for searching relevant passages: {}",
+                request.search
+            )],
+            &lru,
         )
     });
+
+    let database_lock = database.lock().unwrap();
+
+    for (url, archive_obj) in database_lock.list_all() {
+        for chunk in &archive_obj.chunks {
+            let similarity = cosine_similarity(&output[0], &chunk.embeddings);
+            let decompressed = decompress_bpe_zstd(&chunk.compressed).unwrap();
+            let fulltext_similarity = bm25::normalized_bm25_score(&decompressed, &request.search);
+
+            let combined_similarity = similarity * 0.7 + fulltext_similarity * 0.3;
+            chunks_compressed.push(SimilarChunkCompressed {
+                url: url.clone(),
+                compressed: chunk.compressed.clone(),
+                similarity: combined_similarity,
+            });
+        }
+    }
+
+    chunks_compressed.sort_by(|a, b| b.similarity.partial_cmp(&a.similarity).unwrap());
+
+    let similar_chunks: Vec<SimilarChunk> = chunks_compressed
+        .into_iter()
+        .take(request.k)
+        .map(|chunk| SimilarChunk {
+            url: chunk.url,
+            html: decompress_bpe_zstd(&chunk.compressed).unwrap(),
+            similarity: chunk.similarity,
+        })
+        .collect();
+
+    web::Json(GetResponse {
+        embeddings: output[0].clone(),
+        similar_chunks,
+    })
+}
+
+#[get("/api/list_all")]
+async fn list_all(database: web::Data<Arc<Mutex<Database>>>) -> impl Responder {
+    #[derive(Serialize)]
+    struct ResponseChunk {
+        url: String,
+        html: String,
+        embeddings: Vec<f32>,
+    }
+
+    #[derive(Serialize)]
+    struct ListAllResponse {
+        chunks: Vec<ResponseChunk>,
+    }
+
+    let database_lock = database.lock().unwrap();
+
+    let values: Vec<ResponseChunk> = database_lock
+        .list_all()
+        .into_iter()
+        .flat_map(|(url, archive_obj)| {
+            archive_obj
+                .chunks
+                .into_iter()
+                .map(move |chunk| ResponseChunk {
+                    url: url.clone(),
+                    html: decompress_bpe_zstd(&chunk.compressed).unwrap(),
+                    embeddings: chunk.embeddings,
+                })
+        })
+        .collect();
+
+    web::Json(ListAllResponse { chunks: values })
+}
+
+#[actix_web::main]
+async fn main() -> std::io::Result<()> {
+    println!("Starting server on http://localhost:11434");
+
+    let database = Arc::new(Mutex::new(Database::new(
+        &PathBuf::from_str("/Users/michael/.embed_server").unwrap(),
+    )));
+
+    let lru = Arc::new(Mutex::new(EmbeddingsLruCache::new(
+        NonZeroUsize::new(1000).unwrap(),
+    )));
+
+    HttpServer::new(move || {
+        App::new()
+            .app_data(web::Data::new(database.clone()))
+            .app_data(web::Data::new(lru.clone()))
+            .service(embed)
+            .service(archive)
+            .service(get)
+            .service(list_all)
+    })
+    .bind("localhost:11434")?
+    .run()
+    .await
 }
