@@ -1,4 +1,4 @@
-# @browser/prompts
+# embed_playground
 
 To install dependencies:
 

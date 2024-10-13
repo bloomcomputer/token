@@ -1,3 +1,4 @@
 target
 node_modules
 *.gguf
+embed_playground/output/*
