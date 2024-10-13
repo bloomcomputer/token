@@ -4,6 +4,9 @@
 // Changes from mistral.rs are replayed to support Llama 3.2 weight tying.
 // https://github.com/EricLBuehler/mistral.rs/commit/776c11664f36f690937db53cd1809614e64127d4
 //
+// Ported over various improvements from quantized_phi3:
+// https://github.com/huggingface/candle/commit/d54e02d73de3391b34d4511aa7add32f9cffd4f0#diff-8d4eea411cad7c3c7e291cee7a29234751c5c4cf99673553612401aac3964164L150
+//
 // Tracing, and GGML (vs. GGUF) has also been removed.
 
 use std::collections::HashMap;
@@ -14,7 +17,8 @@ use candle_core::{DType, Device, IndexOp, Result, Tensor};
 use candle_nn::{Embedding, Module};
 use candle_transformers::quantized_nn::RmsNorm;
 
-pub const MAX_SEQ_LEN: usize = 4096;
+// NOTE(mbullington): This was changed based on usage in Token. The original value was 4096.
+pub const MAX_SEQ_LEN: usize = 1024;
 
 // QMatMul wrapper adding some tracing.
 #[derive(Debug, Clone)]
@@ -218,8 +222,7 @@ impl LayerWeights {
             }
         };
         let att = candle_nn::ops::softmax_last_dim(&att)?;
-        // Convert to contiguous as matmul doesn't support strided vs for now.
-        let y = att.matmul(&v.contiguous()?)?;
+        let y = att.matmul(&v)?;
         let y = y.transpose(1, 2)?.reshape(&[b_sz, seq_len, n_embd])?;
         let y = self.attention_wo.forward(&y)?;
         Ok(y)

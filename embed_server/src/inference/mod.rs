@@ -2,15 +2,17 @@ use std::fs::File;
 use std::time::Instant;
 
 use anyhow::{Error, Result};
+use candle_transformers::utils::apply_repeat_penalty;
 use serde::{Deserialize, Serialize};
-use token_output_stream::TokenOutputStream;
 use tokenizers::Tokenizer;
+use xxhash_rust::xxh3::xxh3_64;
 
 use candle_core::quantized::gguf_file;
 use candle_core::{Device, Tensor};
 use candle_transformers::generation::{LogitsProcessor, Sampling};
 
 use quantized_llama::ModelWeights;
+use token_output_stream::TokenOutputStream;
 
 mod quantized_llama;
 mod token_output_stream;
@@ -46,11 +48,11 @@ pub fn setup_llama_model() -> Result<LlamaModel> {
 pub struct InferenceRequest {
     pub system: Option<String>,
     pub user: String,
+    pub assistant: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
-pub struct InferenceResponse {
-    pub content: String,
+pub struct InferenceUsage {
     pub avg_prompt_tok_per_sec: f32,
     pub avg_compl_tok_per_sec: f32,
 }
@@ -69,19 +71,28 @@ fn build_chat_message(request: &InferenceRequest) -> String {
         request.user
     ));
 
-    message + "<|start_header_id|>system<|end_header_id|>\n"
+    message += "<|start_header_id|>assistant<|end_header_id|>\n";
+    if let Some(assistant) = &request.assistant {
+        message.push_str(assistant);
+    }
+
+    message
 }
 
 pub fn run_llama_inference(
     model: &mut LlamaModel,
     request: &InferenceRequest,
-) -> Result<InferenceResponse> {
+    mut on_chunk: impl FnMut(&str),
+) -> Result<InferenceUsage> {
     let device = &model.device;
     let tokenizer = &model.tokenizer;
     let model = &mut model.model;
 
     // Reference:
     // https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct/blob/main/generation_config.json
+    //
+    // Changes:
+    // - `temperature` is set to 0.0 to disable sampling, which happens on CPU instead of Metal.
     let sample_len: usize = 1000;
     let temperature: f64 = 0.0;
     let top_p: f64 = 0.9;
@@ -89,10 +100,14 @@ pub fn run_llama_inference(
     let repeat_penalty: f32 = 1.1;
     let repeat_last_n: usize = 64;
 
-    // TODO: Generate random seed each time.
-    let seed: u64 = 299792458;
-
     let chat_message = build_chat_message(request);
+    // Don't forget to call immediately with the assistant message if provided.
+    if let Some(assistant) = &request.assistant {
+        on_chunk(assistant);
+    }
+
+    let seed: u64 = xxh3_64(chat_message.as_bytes());
+
     let eos_token = *tokenizer.get_vocab(true).get("<|eot_id|>").unwrap();
 
     let mut tos = TokenOutputStream::new(tokenizer);
@@ -130,11 +145,8 @@ pub fn run_llama_inference(
     let prompt_dt = start_prompt_processing.elapsed();
     all_tokens.push(next_token);
 
-    let mut content = String::new();
-    content.reserve_exact(sample_len);
-
     if let Some(t) = tos.next_token(next_token)? {
-        content.push_str(&t);
+        on_chunk(&t);
     }
 
     let start_post_prompt = Instant::now();
@@ -148,16 +160,12 @@ pub fn run_llama_inference(
             logits
         } else {
             let start_at = all_tokens.len().saturating_sub(repeat_last_n);
-            candle_transformers::utils::apply_repeat_penalty(
-                &logits,
-                repeat_penalty,
-                &all_tokens[start_at..],
-            )?
+            apply_repeat_penalty(&logits, repeat_penalty, &all_tokens[start_at..])?
         };
         next_token = logits_processor.sample(&logits)?;
         all_tokens.push(next_token);
         if let Some(t) = tos.next_token(next_token)? {
-            content.push_str(&t);
+            on_chunk(&t);
         }
         sampled += 1;
         if next_token == eos_token {
@@ -165,25 +173,27 @@ pub fn run_llama_inference(
         };
     }
 
-    if let Some(rest) = tos.decode_rest().map_err(candle_core::Error::msg)? {
-        content.push_str(&rest);
+    if let Some(t) = tos.decode_rest().map_err(candle_core::Error::msg)? {
+        on_chunk(&t);
     }
 
     let dt = start_post_prompt.elapsed();
-
-    println!(
-        "\n\n{:4} prompt tokens processed: {:.2} token/s",
-        prompt_tokens.len(),
-        prompt_tokens.len() as f64 / prompt_dt.as_secs_f64(),
-    );
-    println!(
-        "{sampled:4} tokens generated: {:.2} token/s",
-        sampled as f64 / dt.as_secs_f64(),
-    );
-
-    Ok(InferenceResponse {
-        content,
+    Ok(InferenceUsage {
         avg_prompt_tok_per_sec: prompt_tokens.len() as f32 / prompt_dt.as_secs_f32(),
         avg_compl_tok_per_sec: sampled as f32 / dt.as_secs_f32(),
     })
+}
+
+pub fn run_llama_inference_sync(
+    model: &mut LlamaModel,
+    request: &InferenceRequest,
+) -> Result<(String, InferenceUsage)> {
+    let mut content = String::new();
+    content.reserve_exact(quantized_llama::MAX_SEQ_LEN);
+
+    let usage = run_llama_inference(model, request, |chunk| {
+        content.push_str(chunk);
+    })?;
+
+    Ok((content, usage))
 }

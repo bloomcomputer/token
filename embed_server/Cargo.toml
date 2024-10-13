@@ -25,8 +25,11 @@ sled = "0.34.7"
 
 # Server libraries.
 actix-web = "4.9.0"
+
+# Serialization & async libraries.
 serde = { version = "1.0.204", features = ["derive"] }
 serde_json = "1.0.122"
+futures = "0.3.31"
 
 # Rust utils.
 maplit = "1.0.2"
@@ -34,3 +37,4 @@ thiserror = "1.0.63"
 lazy_static = "1.5.0"
 lru = "0.12.4"
 anyhow = "1.0.89"
+xxhash-rust = { version = "0.8.12", features = ["xxh3"] }

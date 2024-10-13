@@ -1,3 +1,5 @@
+#![feature(portable_simd)]
+
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::{num::NonZeroUsize, path::PathBuf};
@@ -10,7 +12,7 @@ use arctic_silicon::cosine_similarity;
 use compress::decompress_bpe_zstd;
 use database::Database;
 use embeddings::{Embeddings, EmbeddingsLruCache};
-use inference::{run_llama_inference, setup_llama_model, InferenceRequest, LlamaModel};
+use inference::{run_llama_inference_sync, setup_llama_model, InferenceRequest, LlamaModel};
 
 mod bm25;
 mod chunking;
@@ -48,7 +50,7 @@ async fn completion(
     model: web::Data<Arc<Mutex<LlamaModel>>>,
     request: web::Json<InferenceRequest>,
 ) -> impl Responder {
-    let output = run_llama_inference(&mut model.lock().unwrap(), &request).unwrap();
+    let output = run_llama_inference_sync(&mut model.lock().unwrap(), &request).unwrap();
     web::Json(output)
 }
 

@@ -3,7 +3,6 @@ library token;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 
-import 'package:anthropic_sdk_dart/anthropic_sdk_dart.dart';
 import 'package:macos_ui/macos_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:mix/mix.dart';
@@ -20,11 +19,6 @@ part 'widgets/empty_answer_view.dart';
 part 'pages/home_page.dart';
 part 'pages/history_page.dart';
 part 'pages/preferences_page.dart';
-
-final anthropicClient = AnthropicClient(
-  apiKey:
-      "REDACTED_ANTHROPIC_API_KEY",
-);
 
 /// This method initializes macos_window_utils and styles the window.
 Future<void> _configureMacosWindowUtils() async {

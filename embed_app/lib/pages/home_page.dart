@@ -26,8 +26,7 @@ class _HomePageState extends State<HomePage> {
 
     try {
       final query = _controller.text;
-      final rewrittenQueries =
-          await getRewrittenQueries(anthropicClient, query);
+      final rewrittenQueries = await getRewrittenQueries(query);
       rewrittenQueries.add(query);
 
       List<SimilarChunk> chunks = [];
@@ -45,12 +44,12 @@ class _HomePageState extends State<HomePage> {
         _chunks = chunks;
       });
 
-      final answerRes = await anthropicClient.createMessage(
-        request: getAskMessageRequest(chunks, query),
+      final answerRes = await inferenceCompletion(
+        getAskMessageInferenceRequest(chunks, query),
       );
 
       setState(() {
-        _answer = answerRes.content.text;
+        _answer = answerRes;
         _loading = false;
       });
     } catch (e) {
