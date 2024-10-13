@@ -37,10 +37,21 @@ class InferenceRequest {
   final String user;
   final String? assistant;
 
+  // pub temperature: Option<f64>,
+  // pub stop_token: Option<String>,
+  // pub max_tokens: Option<usize>,
+
+  final double temperature;
+  final String? stopSequence;
+  final int maxTokens;
+
   InferenceRequest({
     this.system,
     required this.user,
     this.assistant,
+    this.temperature = 0.0,
+    this.stopSequence,
+    this.maxTokens = 4096,
   });
 
   Map<String, dynamic> toJson() {
@@ -48,6 +59,9 @@ class InferenceRequest {
       'system': system,
       'user': user,
       'assistant': assistant,
+      'temperature': temperature,
+      'stop_sequence': stopSequence,
+      'max_tokens': maxTokens,
     };
   }
 }

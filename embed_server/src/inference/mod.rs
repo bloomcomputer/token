@@ -25,7 +25,7 @@ pub struct LlamaModel {
 }
 
 pub fn setup_llama_model() -> Result<LlamaModel> {
-    let mut file = File::open("/Users/michael/Projects/token/Llama-3.2-3B-Instruct-Q4_K_S.gguf")?;
+    let mut file = File::open("/Users/michael/Projects/token/Llama-3.2-1B-Instruct-Q4_K_S.gguf")?;
 
     let start = Instant::now();
     let device = Device::new_metal(0)?;
@@ -49,6 +49,15 @@ pub struct InferenceRequest {
     pub system: Option<String>,
     pub user: String,
     pub assistant: Option<String>,
+
+    pub temperature: Option<f64>,
+    pub max_tokens: Option<usize>,
+
+    /// Similar to its stop_token counterpart, this field allows you to specify a string sequence
+    /// that stops the generation.
+    ///
+    /// This is so individual requests don't need to be token aware.
+    pub stop_sequence: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,11 +99,8 @@ pub fn run_llama_inference(
 
     // Reference:
     // https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct/blob/main/generation_config.json
-    //
-    // Changes:
-    // - `temperature` is set to 0.0 to disable sampling, which happens on CPU instead of Metal.
     let sample_len: usize = 1000;
-    let temperature: f64 = 0.0;
+    let temperature: f64 = request.temperature.unwrap_or(0.0);
     let top_p: f64 = 0.9;
 
     let repeat_penalty: f32 = 1.1;
@@ -114,7 +120,7 @@ pub fn run_llama_inference(
     let tokens = tokenizer.encode(chat_message, true).map_err(Error::msg)?;
 
     let prompt_tokens = [tokens.get_ids()].concat();
-    let to_sample = sample_len.saturating_sub(1);
+    let to_sample = request.max_tokens.unwrap_or(sample_len.saturating_sub(1));
     let prompt_tokens = if prompt_tokens.len() + to_sample > quantized_llama::MAX_SEQ_LEN - 10 {
         let to_remove = prompt_tokens.len() + to_sample + 10 - quantized_llama::MAX_SEQ_LEN;
         prompt_tokens[prompt_tokens.len().saturating_sub(to_remove)..].to_vec()
@@ -122,6 +128,7 @@ pub fn run_llama_inference(
         prompt_tokens
     };
     let mut all_tokens = vec![];
+
     let mut logits_processor = {
         let sampling = if temperature <= 0.001 {
             Sampling::ArgMax
@@ -142,10 +149,14 @@ pub fn run_llama_inference(
         logits_processor.sample(&logits)?
     };
 
+    let mut content_for_stop = String::new();
+    content_for_stop.reserve_exact(quantized_llama::MAX_SEQ_LEN);
+
     let prompt_dt = start_prompt_processing.elapsed();
     all_tokens.push(next_token);
 
     if let Some(t) = tos.next_token(next_token)? {
+        content_for_stop.push_str(&t);
         on_chunk(&t);
     }
 
@@ -165,9 +176,15 @@ pub fn run_llama_inference(
         next_token = logits_processor.sample(&logits)?;
         all_tokens.push(next_token);
         if let Some(t) = tos.next_token(next_token)? {
+            content_for_stop.push_str(&t);
             on_chunk(&t);
         }
         sampled += 1;
+        if let Some(stop_sequence) = &request.stop_sequence {
+            if content_for_stop.contains(stop_sequence) {
+                break;
+            }
+        }
         if next_token == eos_token {
             break;
         };
@@ -194,6 +211,9 @@ pub fn run_llama_inference_sync(
     let usage = run_llama_inference(model, request, |chunk| {
         content.push_str(chunk);
     })?;
+
+    println!("content: {}", content);
+    println!("usage: {:?}", usage);
 
     Ok((content, usage))
 }

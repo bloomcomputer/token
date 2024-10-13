@@ -29,11 +29,6 @@ class _HomePageState extends State<HomePage> {
       final rewrittenQueries = await getRewrittenQueries(query);
       rewrittenQueries.add(query);
 
-      // Spooky action at a distance?
-      // This will fail: the rest will succeed.
-      // flutter: SocketException: Write failed (OS Error: Broken pipe, errno = 32), address = localhost, port = 55274
-      rewrittenQueries.insert(0, query);
-
       List<SimilarChunk> chunks = [];
       for (final rewrittenQuery in rewrittenQueries) {
         final res = await getApiSimilarChunks(rewrittenQuery, /* k: */ 10);

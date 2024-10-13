@@ -4,47 +4,38 @@ import 'package:embed_app/types.dart';
 InferenceRequest getRewrittenQueriesInferenceRequest(String query) {
   return InferenceRequest(
     system: """
-You are tasked with rewriting a user's query into a list of 3 search queries for a personal search engine. Your goal is to create search queries that will help find relevant information in the user's personal data.
+Rewrite a question into 3 search queries for a search engine that will find relevant information in user's personal data
+1. Include concepts from original query
+2. Add names of popular apps that might be on task
+4. Concise and focused
 
-Follow these guidelines when generating the search queries:
-1. Include keywords from the original query
-2. Add names of popular apps or services that might be relevant to the task
-3. Use variations of the original query to cover different possible phrasings
-4. Keep the queries concise and focused
+DO NOT CREATE QUESTIONS create search queries
 
-Here are two examples to illustrate the process:
-
-Example 1:
-Original query: "what are my todos"
-Generated queries:
-1. "todo list tasks"
-2. "todoist"
-3. "due today"
-
-Example 2:
-Original query: "what is my address"
-Generated queries:
-1. "shipping address"
-2. "mailing address"
-3. "my location is at"
-
-If a user asks for something like an air fryer, you might substitute "air fryer" with hallucinated names like "Philips 3000 Series Airfryer".
-
-Your output should be in JSON format, with the three generated queries as an array of strings.
+Here are two examples
+Example 1 "what are my todos"
+```json
+["todo list tasks", "todoist", "due today"]
+```
+Example 2 "what is my address"
+```json
+["shipping address", "mailing address", "my location is at"]
+```
+Guess names of products ex "air fryer" may have a response "Philips 3000 Series Airfryer".
 """,
     user: """
-The user's query is:
+User query
 ```
 $query
 ```
-
-Based on this query, generate ONLY 3 search queries following the guidelines above in JSON. Provide your response in the following format:
-
+Fill this out following the guidelines
 ```json
-["first search query", inferenceCompletion"second search query","third search query"]
+["first search query", "second search query", "third search query"]
 ```
 """,
-    assistant: """```json\n[""",
+    assistant: "```json\n[\"",
+    stopSequence: "```",
+    temperature: 0.6,
+    maxTokens: 1024,
   );
 }
 
@@ -58,40 +49,24 @@ InferenceRequest getAskMessageInferenceRequest(
     List<SimilarChunk> chunks, String query) {
   return InferenceRequest(
     system: """
-You are an expert research assistant and helpful AI tool in a user’s browser.
-
-As a user bookmarks web pages, these pages are sorted and added to a user’s personal search engine. You will be given relevant chunks as pairs of (url, broken HTML).
-
-Then, given a user query, respond in a way that is: factual, helpful, extrapolates user intent.
-
-You should be terse in your answers and not use external knowledge.
-
-DO NOT hallucinate or make up information not available in the chunks. If a chunks URL doesn’t seem relevant, for instance: if a user asks for shopping, but the URL is for an algorithm, don’t include information from it.
-
+You are an expert assistant. The user gave you access to their personal data in broken HTML.
+Please respond to the user query to: factual, helpful, extrapolate user intent. be like google but for personal data
+Never tell the user you need more information. They cannot respond
+DO NOT use HTML
+DO NOT use the word "chunks" in response
 # Chunks
-
 ${chunks.map((SimilarChunk chunk) => """
 ## Chunk ${chunks.indexOf(chunk) + 1}
-
-URL: ${chunk.url}
-Content:
-```html
-${chunk.html.replaceAll(chunk.url, "")}
+URL ${chunk.url}
+Content
 ```
-""").join("\n\n")}
+${chunk.html.replaceAll(chunk.url, "").trim()}
+```
+""".trim()).join("")}
 """,
-    user: """
-# Task
-
-This is the user’s query:
-```
-$query
-```
-
-Respond using only relevant information from the chunks. Do not respond with HTML, use Markdown and references at the end of paragraphs (i.e. [1][3], etc...)
-
-Do not use the word chunks in your response—it is a technical term and not user-friendly.
-""",
-    assistant: "```markdown\n",
+    user: query,
+    assistant: "",
+    maxTokens: 1024,
+    temperature: 0.6,
   );
 }
