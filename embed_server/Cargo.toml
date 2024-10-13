@@ -12,8 +12,10 @@ arctic_silicon = { path = "../arctic_silicon" }
 tokenizers = "0.19.1"
 zstd = "0.13.2"
 
-# mistral.rs provides inference for Llama 3.2.
-mistralrs = { git = "https://github.com/EricLBuehler/mistral.rs.git" }
+# Inference for Llama 3.2.
+candle-core = { version = "0.7.2", features = ["metal"] }
+candle-transformers = { version = "0.7.2", features = ["metal"] }
+candle-nn = { version = "0.7.2", features = ["metal"] }
 
 # Math libraries.
 nalgebra = "0.33.0"
@@ -31,3 +33,4 @@ maplit = "1.0.2"
 thiserror = "1.0.63"
 lazy_static = "1.5.0"
 lru = "0.12.4"
+anyhow = "1.0.89"

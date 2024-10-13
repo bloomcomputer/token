@@ -1,0 +1,18 @@
+meta {
+  name: Get
+  type: http
+  seq: 3
+}
+
+post {
+  url: http://localhost:11434/api/get
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "search": "groceries",
+    "k": 5
+  }
+}

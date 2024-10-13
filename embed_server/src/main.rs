@@ -10,6 +10,7 @@ use arctic_silicon::cosine_similarity;
 use compress::decompress_bpe_zstd;
 use database::Database;
 use embeddings::{Embeddings, EmbeddingsLruCache};
+use inference::{run_llama_inference, setup_llama_model, InferenceRequest, LlamaModel};
 
 mod bm25;
 mod chunking;
@@ -40,6 +41,15 @@ async fn embed(
     let output =
         EMBEDDINGS.with(|embeddings| unsafe { embeddings.get_embeddings(&request.input, &lru) });
     web::Json(EmbedResponse { embeddings: output })
+}
+
+#[post("/api/completion")]
+async fn completion(
+    model: web::Data<Arc<Mutex<LlamaModel>>>,
+    request: web::Json<InferenceRequest>,
+) -> impl Responder {
+    let output = run_llama_inference(&mut model.lock().unwrap(), &request).unwrap();
+    web::Json(output)
 }
 
 #[derive(Deserialize)]
@@ -182,8 +192,6 @@ async fn list_all(database: web::Data<Arc<Mutex<Database>>>) -> impl Responder {
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    println!("Starting server on http://localhost:11434");
-
     let database = Arc::new(Mutex::new(Database::new(
         &PathBuf::from_str("/Users/michael/.embed_server").unwrap(),
     )));
@@ -192,11 +200,17 @@ async fn main() -> std::io::Result<()> {
         NonZeroUsize::new(1000).unwrap(),
     )));
 
+    let model = Arc::new(Mutex::new(setup_llama_model().unwrap()));
+
+    println!("Starting server on http://localhost:11434");
+
     HttpServer::new(move || {
         App::new()
             .app_data(web::Data::new(database.clone()))
             .app_data(web::Data::new(lru.clone()))
+            .app_data(web::Data::new(model.clone()))
             .service(embed)
+            .service(completion)
             .service(archive)
             .service(get)
             .service(list_all)

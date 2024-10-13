@@ -1,0 +1,17 @@
+meta {
+  name: Completion
+  type: http
+  seq: 4
+}
+
+post {
+  url: http://localhost:11434/api/completion
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "user": "Write me a 5 paragraph essay."
+  }
+}

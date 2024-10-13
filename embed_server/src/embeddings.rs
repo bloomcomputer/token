@@ -11,7 +11,8 @@ impl Embeddings {
     pub fn new() -> Self {
         Embeddings {
             snowflake_embed: SnowflakeEmbedModel::load(
-                "/Users/michael/Projects/browser/arctic_silicon/model/SnowflakeArcticEmbed.mlmodelc/".into(),
+                "/Users/michael/Projects/token/arctic_silicon/model/SnowflakeArcticEmbed.mlmodelc/"
+                    .into(),
             )
             .unwrap(),
         }
