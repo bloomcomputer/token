@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:embed_app/api.dart';
 import 'package:embed_app/types.dart';
 
@@ -53,8 +51,7 @@ Based on this query, generate ONLY 3 search queries following the guidelines abo
 Future<List<String>> getRewrittenQueries(String query) async {
   final res =
       await inferenceCompletion(getRewrittenQueriesInferenceRequest(query));
-  final text = res.replaceAll("```json", "").replaceAll("```", "").trim();
-  return List<String>.from(jsonDecode(text));
+  return res.replaceAll("```json", "").replaceAll("”", "\"").trim().split(",");
 }
 
 InferenceRequest getAskMessageInferenceRequest(

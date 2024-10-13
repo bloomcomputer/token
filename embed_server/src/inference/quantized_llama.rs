@@ -17,8 +17,7 @@ use candle_core::{DType, Device, IndexOp, Result, Tensor};
 use candle_nn::{Embedding, Module};
 use candle_transformers::quantized_nn::RmsNorm;
 
-// NOTE(mbullington): This was changed based on usage in Token. The original value was 4096.
-pub const MAX_SEQ_LEN: usize = 1024;
+pub const MAX_SEQ_LEN: usize = 4096;
 
 // QMatMul wrapper adding some tracing.
 #[derive(Debug, Clone)]

@@ -6,19 +6,30 @@ import 'package:embed_app/types.dart';
 HttpClient client = HttpClient();
 
 Future<List<SimilarChunk>> getApiSimilarChunks(String query, int k) async {
-  final request =
-      await client.postUrl(Uri.parse("http://localhost:11434/api/get"));
-  request.headers.set('content-type', 'application/json');
-  request.write(jsonEncode({'search': query, 'k': k}));
+  try {
+    final request =
+        await client.postUrl(Uri.parse("http://localhost:11434/api/get"));
+    request.headers.set('Content-Type', 'application/json; charset=utf-8');
 
-  final response = await request.close();
-  final responseBody = await response.transform(utf8.decoder).join();
+    final body = jsonEncode({'search': query, 'k': k});
+    request.write(body);
 
-  final json = jsonDecode(responseBody);
+    await request.flush(); // Make sure the data is flushed to the stream
 
-  return (json['similar_chunks'] as List)
-      .map((e) => SimilarChunk.fromJson(e))
-      .toList();
+    final response = await request.close();
+    final responseBody = await response.transform(utf8.decoder).join();
+
+    final json = jsonDecode(responseBody);
+
+    final results = (json['similar_chunks'] as List)
+        .map((e) => SimilarChunk.fromJson(e))
+        .toList();
+
+    return results;
+  } catch (e) {
+    print(e);
+    return [];
+  }
 }
 
 class InferenceRequest {
@@ -44,8 +55,9 @@ class InferenceRequest {
 Future<String> inferenceCompletion(InferenceRequest body) async {
   final request =
       await client.postUrl(Uri.parse("http://localhost:11434/api/completion"));
-  request.headers.set('content-type', 'application/json');
+  request.headers.set('Content-Type', 'application/json; charset=utf-8');
   request.write(jsonEncode(body.toJson()));
+  await request.flush();
 
   final response = await request.close();
   final responseBody = await response.transform(utf8.decoder).join();
