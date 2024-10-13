@@ -65,8 +65,7 @@ ${chunk.html.replaceAll(chunk.url, "").trim()}
 """.trim()).join("")}
 """,
     user: query,
-    assistant: "",
+    assistant: "Sure, here is your",
     maxTokens: 1024,
-    temperature: 0.6,
   );
 }
