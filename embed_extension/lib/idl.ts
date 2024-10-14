@@ -1,5 +1,7 @@
 export interface IDLEntry {
   url: string;
+  title: string;
+  description: string | null;
   html: string;
 }
 

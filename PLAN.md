@@ -4,7 +4,7 @@ The embed model still doesn't work on the ANE, but that's ok given the consisten
 
 Short term:
 - [X] Swap out model for Snowflake `-xs`, limit tokens to `384`.
-- [ ] Get rid of all the `unwrap` in `database.rs`.
+- [X] Get rid of all the `unwrap` in `database.rs`.
 - [ ] Add concept of `AbortSignal` to Rust.
 - [X] Rewrite `removeUnneededHTML`—there's still way too much garbage.
 
@@ -20,6 +20,4 @@ This is around adding RAG & a data visualization app.
 
 # Out of scope / worth noting
 
-- [ ] Way too many `unwrap`, learn how to properly error handle in Rust.
-- [ ] Swap out JSON for Taro encoding
 - [ ] Make Snowflake run optimized on ANE.

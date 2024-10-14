@@ -25,7 +25,7 @@ function getAbortController(storeKey: string) {
 // Add a small URL cache.
 const urlCache = new LRUMap<string, string>(100);
 
-idlHandler("STORE", async ({ url, html }) => {
+idlHandler("STORE", async ({ url, html, title, description }) => {
   // Check if the URL is already in the cache.
   if (urlCache.get(url) === html) {
     return;
@@ -42,7 +42,7 @@ idlHandler("STORE", async ({ url, html }) => {
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ url, html }),
+    body: JSON.stringify({ url, html, title, description }),
     signal: controller.signal,
   });
 

@@ -1,7 +1,11 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::{path::PathBuf, sync::Mutex};
 
+use heed::types::{SerdeBincode, Str};
+use heed::{Env, EnvOpenOptions};
 use serde::{Deserialize, Serialize};
+
+use anyhow::Result;
 
 use crate::{
     chunking::cluster_semantic_chunker,
@@ -18,18 +22,26 @@ pub struct CompressedChunk {
 
 #[derive(Serialize, Deserialize)]
 pub struct Archive {
+    pub hash: u64,
     // The compressed chunks of the page.
     pub chunks: Vec<CompressedChunk>,
 }
 
+#[derive(Deserialize)]
+pub struct ArchiveRequest {
+    pub url: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub html: String,
+}
+
 fn _compressed_chunks_from_html(
-    url: &str,
-    html: &str,
+    request: &ArchiveRequest,
     embeddings: &Embeddings,
     embeddings_lru_cache: &Mutex<EmbeddingsLruCache>,
-) -> Vec<CompressedChunk> {
+) -> Result<Vec<CompressedChunk>> {
     let sentences = cluster_semantic_chunker(
-        html,
+        &request.html,
         |input| {
             // Get the embeddings for the input.
             unsafe { embeddings.get_embeddings(input, embeddings_lru_cache) }
@@ -37,91 +49,116 @@ fn _compressed_chunks_from_html(
         /* max_cluster_size: */ None,
     );
 
-    // Prepend url\n to the sentences.
+    // Prepend url+\n+title+\n+description+\n to the sentences.
     let sentences: Vec<String> = sentences
         .into_iter()
-        .map(|s| format!("{}\n{}", url, s))
+        .map(|s| {
+            if let Some(description) = &request.description {
+                format!(
+                    "{}\n<title>{}</title>\n<desc>{}</desc>\n{}",
+                    &request.url, &request.title, description, s
+                )
+            } else {
+                format!("{}\n<title>{}</title>\n{}", &request.url, &request.title, s)
+            }
+        })
         .collect();
 
     let embeddings = unsafe { embeddings.get_embeddings(&sentences, embeddings_lru_cache) };
 
     let mut compressed_chunks = Vec::new();
     for (sentence, embedding) in sentences.iter().zip(embeddings.iter()) {
-        let compressed = compress_bpe_zstd(sentence).unwrap();
+        let compressed = compress_bpe_zstd(sentence)?;
         compressed_chunks.push(CompressedChunk {
             compressed,
             embeddings: embedding.clone(),
         });
     }
 
-    compressed_chunks
+    Ok(compressed_chunks)
 }
 
+pub type DatabaseInner = heed::Database<Str, SerdeBincode<Archive>>;
+
 pub struct Database {
-    db: sled::Db,
+    env: Env,
+    db: DatabaseInner,
 }
 
 impl Database {
-    pub fn new(path: &PathBuf) -> Self {
-        // Load the database from the given path.
-        let db = sled::open(path).unwrap();
+    pub fn new(path: &PathBuf) -> Result<Self> {
+        let env = unsafe {
+            EnvOpenOptions::new()
+                // Max size is 1 TiB, so effectively unlimited.
+                .map_size(1_099_511_627_776)
+                .open(path)?
+        };
 
-        Database { db }
+        // We open the default unnamed database.
+        let mut wtxn = env.write_txn()?;
+        let db: DatabaseInner = env.create_database(&mut wtxn, None)?;
+        wtxn.commit()?;
+
+        Ok(Database { env, db })
     }
 
     pub fn archive(
         &self,
-        url: &str,
-        html: &str,
+        request: &ArchiveRequest,
         embeddings: &Embeddings,
         embeddings_lru_cache: &Mutex<EmbeddingsLruCache>,
-    ) {
+    ) -> Result<()> {
         fn calculate_hash<T: Hash>(t: &T) -> u64 {
             let mut s = DefaultHasher::new();
             t.hash(&mut s);
             s.finish()
         }
 
+        let url = &request.url;
+        let html = &request.html;
+
         let store_key = url;
         let hash = calculate_hash(&html);
 
-        // The database is a key-value store.
-        //
-        // The keys are the URLs.
-        // The values are strings, that look like "{hash}{json_encoded_archive}".
-        if let Some(value) = self.db.get(store_key).unwrap() {
-            let value = value.to_vec();
-            let stored_hash = u64::from_le_bytes(value[0..8].try_into().unwrap());
+        let env = &self.env;
+        let db = &self.db;
 
-            if stored_hash == hash {
-                // The archive is already stored in the database.
-                return;
+        // Check the stored hashes first.
+        {
+            let rtxn = env.read_txn()?;
+            if let Some(value) = db.get(&rtxn, store_key)? {
+                if value.hash == hash {
+                    // The archive is already stored in the database.
+                    return Ok(());
+                }
             }
         }
 
-        let chunks = _compressed_chunks_from_html(url, html, embeddings, embeddings_lru_cache);
-        let archive = Archive { chunks };
+        let chunks = _compressed_chunks_from_html(request, embeddings, embeddings_lru_cache)?;
+        let archive = Archive { hash, chunks };
 
-        let json_encoded_archive = serde_json::to_string(&archive).unwrap();
+        // Write the archive to the database.
+        {
+            let mut wtxn = env.write_txn()?;
+            db.put(&mut wtxn, store_key, &archive)?;
+            wtxn.commit()?;
+        }
 
-        let mut value: Vec<u8> = hash.to_le_bytes().to_vec();
-        value.extend(json_encoded_archive.as_bytes());
-
-        self.db.insert(store_key, value).unwrap();
-        self.db.flush().unwrap();
+        Ok(())
     }
 
-    pub fn list_all(&self) -> Vec<(String, Archive)> {
-        self.db
-            .iter()
-            .map(|result| {
-                let (key, value) = result.unwrap();
-                // Get rid of the hash.
-                let value = value[8..].to_vec();
+    pub fn list_all(&self) -> Result<Vec<(String, Archive)>> {
+        let env = &self.env;
+        let db = &self.db;
 
-                let archive: Archive = serde_json::from_slice(&value).unwrap();
-                (String::from_utf8(key.to_vec()).unwrap(), archive)
-            })
-            .collect()
+        let rtxn = env.read_txn()?;
+        let mut archives: Vec<(String, Archive)> = Vec::new();
+        for result in db.iter(&rtxn)? {
+            let (key, value) = result?;
+            let archive = value;
+            archives.push((key.to_string(), archive));
+        }
+
+        Ok(archives)
     }
 }

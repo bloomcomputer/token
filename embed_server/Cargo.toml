@@ -11,6 +11,7 @@ arctic_silicon = { path = "../arctic_silicon" }
 # Tokenizer and encoding.
 tokenizers = "0.19.1"
 zstd = "0.13.2"
+xxhash-rust = { version = "0.8.12", features = ["xxh3"] }
 
 # Inference for Llama 3.2.
 candle-core = { version = "0.7.2", features = ["metal"] }
@@ -21,10 +22,10 @@ candle-nn = { version = "0.7.2", features = ["metal"] }
 nalgebra = "0.33.0"
 
 # Key/value store.
-sled = "0.34.7"
+heed = "0.20.5"
 
 # Server libraries.
-actix-web = "4.9.0"
+rouille = "3.6.2"
 
 # Serialization & async libraries.
 serde = { version = "1.0.204", features = ["derive"] }
@@ -37,4 +38,6 @@ thiserror = "1.0.63"
 lazy_static = "1.5.0"
 lru = "0.12.4"
 anyhow = "1.0.89"
-xxhash-rust = { version = "0.8.12", features = ["xxh3"] }
+
+[dev-dependencies]
+insta = "1.40.0"

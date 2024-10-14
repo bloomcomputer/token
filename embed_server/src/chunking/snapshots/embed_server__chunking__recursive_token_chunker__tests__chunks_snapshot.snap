@@ -1,0 +1,14 @@
+---
+source: embed_server/src/chunking/recursive_token_chunker.rs
+assertion_line: 95
+expression: chunks
+---
+[
+    "<title>Internet Speed Test | Fast.com</title>\nPrivacy\n<div>\n  <div>\n    Your Internet speed is 0 Show more info Latency Unloaded 0 ms Loaded 0 ms\n    Upload Speed 0 Mbps Client Server(s) Settings 0 MB 0 MB Parallel connections\n    Min: Max: Test duration (seconds) Min: Max: Measure loaded latency during\n    upload Always show all metrics Save config for this device Reset Save Cancel\n  </div>",
+    "\n  <div>\n    <b>What is FAST.com measuring?</b> FAST.com speed test gives you an estimate\n    of your current Internet speed. You will generally be able to get this speed\n    from leading Internet services, which use globally distributed servers.\n    <b>Why does FAST.com focus primarily on download speed?</b>",
+    " Download speed\n    is most relevant for people who are consuming content on the Internet, and\n    we want FAST.com to be a very simple and fast speed test.\n    <b>What about ping, latency, upload and other things?</b>",
+    " When you click the\n    “Show more info” button, you can see your upload speed and connection\n    latency (ping). FAST.com provides two different latency measurements for\n    your Internet connection: “unloaded” and “loaded” with traffic. The\n    difference between these two measurements is also called “bufferbloat”.\n    <b>How are the results calculated?</b>\n    <p>",
+    "\n      To calculate your Internet speed, FAST.com performs a series of downloads\n      from and uploads to Netflix servers and calculates the maximum speed your\n      Internet connection can provide. More details are in our blog post .\n    </p>\n    <b>Will the FAST.com speed test work everywhere in the world?</b>",
+    " FAST.com\n    will test Internet speed globally on any device (phone, laptop, or smart TV\n    with browser). <b>Why is Netflix offering the FAST.com speed test?</b> We\n    want our members to have a simple, quick, ad-free way to estimate the\n    Internet speed that their ISP is providing.\n    <b>What can I do if I'm not getting the speed I pay for?</b>\n    <p>",
+    "\n      If results from FAST.com and other internet speed tests (like\n      dslreports.com or speedtest.net ) often show less speed than you have paid\n      for, you can ask your ISP about the results.\n    </p>\n  </div>\n</div",
+]

@@ -7,6 +7,11 @@ import { idlSendMessage } from "./idl";
 // HELPERS
 // ##############################
 
+function getMetaDescription() {
+  const metaDescription = document.querySelector('meta[name="description"]');
+  return metaDescription ? metaDescription.getAttribute("content") : null;
+}
+
 const sendHTMLToServiceWorker = debounce(() => {
   const url = window.location.toString();
   if (!url.startsWith("http")) {
@@ -15,6 +20,8 @@ const sendHTMLToServiceWorker = debounce(() => {
 
   idlSendMessage("STORE", {
     url,
+    title: document.title,
+    description: getMetaDescription(),
     html: extractHTML(document.body as HTMLBodyElement),
   });
 }, 2000);

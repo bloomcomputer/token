@@ -1,3 +1,89 @@
+const DISCARD_TAGS = [
+  "HEADER",
+  "FOOTER",
+  "DIALOG",
+  "NAV",
+  "SVG",
+  "SCRIPT",
+  "STYLE",
+  "CODE",
+];
+
+const SUBSTITUTE_TAGS: Record<string, string | undefined> = {
+  STRONG: "B",
+  EM: "I",
+  SPAN: "P",
+};
+
+// Loosely adapted from Trafilatura.
+// https://github.com/adbar/trafilatura/blob/master/trafilatura/xpaths.py
+const DISCARD_CLASSES = [
+  "article-infos",
+  "attachment",
+  "banner",
+  "blurred",
+  "bmdh",
+  "btn",
+  "BtnGroup",
+  "bread-crumb",
+  "breadcrumb",
+  "byline",
+  "consent",
+  "cookie",
+  "criteo",
+  "data-lp-replacement-content",
+  "dpsp-content",
+  "dropdown",
+  "embed",
+  "embedded",
+  "expand",
+  "error",
+  "footer",
+  "menu",
+  "message-container",
+  "meta",
+  "modal-content",
+  "mol-factbox",
+  "most-popular",
+  "MostPopularStories",
+  "nav",
+  "navbar",
+  "navbox",
+  "navigation",
+  "newsletter",
+  "nfoline",
+  "obfuscated",
+  "options",
+  "outbrain",
+  "overlay",
+  "paid-content",
+  "paidcontent",
+  "permission",
+  "post-nav",
+  "premium",
+  "rating",
+  "related",
+  "share",
+  "sidebar",
+  "slide",
+  "social",
+  "subnav",
+  "syndication",
+  "taboola",
+  "tags",
+  "timestamp",
+  "user-info",
+  "user-profile",
+  "viewport",
+  "viral",
+  "widget",
+  "xg1",
+  "yin",
+  "ZendeskForm",
+  "zlylin",
+  "code",
+];
+
 type GraphNode =
   | {
       type: "ELEMENT";
@@ -14,77 +100,39 @@ type GraphNodeOfType<T extends GraphNode["type"]> = Extract<
   { type: T }
 >;
 
-function shouldDiscard(element: HTMLElement) {
-  const discardClasses = [
-    "footer",
-    "related",
-    "viral",
-    "share",
-    "social",
-    "syndication",
-    "jp-",
-    "dpsp-content",
-    "embedded",
-    "embed",
-    "newsletter",
-    "subnav",
-    "cookie",
-    "tags",
-    "sidebar",
-    "banner",
-    "meta",
-    "menu",
-    "nav",
-    "navigation",
-    "navbar",
-    "navbox",
-    "post-nav",
-    "breadcrumb",
-    "bread-crumb",
-    "author",
-    "byline",
-    "rating",
-    "widget",
-    "attachment",
-    "timestamp",
-    "user-info",
-    "user-profile",
-    "-ad-",
-    "-icon",
-    "article-infos",
-    "nfoline",
-    "MostPopularStories",
-    "outbrain",
-    "taboola",
-    "criteo",
-    "options",
-    "expand",
-    "consent",
-    "modal-content",
-    " ad ",
-    "permission",
-    "next-",
-    "-stories",
-    "most-popular",
-    "mol-factbox",
-    "ZendeskForm",
-    "message-container",
-    "yin",
-    "zlylin",
-    "xg1",
-    "bmdh",
-    "slide",
-    "viewport",
-    "data-lp-replacement-content",
-    "premium",
-    "overlay",
-    "paid-content",
-    "paidcontent",
-    "obfuscated",
-    "blurred",
-  ];
+function shouldDiscardClasses(element: HTMLElement) {
+  if (DISCARD_CLASSES.some((cls) => element.classList?.contains(cls))) {
+    return true;
+  }
 
-  if (discardClasses.some((cls) => element.classList?.contains(cls))) {
+  function discardClassOrId(cls: string) {
+    return (
+      cls.startsWith("ad") ||
+      cls.endsWith("ad") ||
+      cls.startsWith("social") ||
+      cls.endsWith("social") ||
+      cls.startsWith("socials") ||
+      cls.endsWith("socials") ||
+      cls.startsWith("dropdown") ||
+      cls.endsWith("dropdown") ||
+      cls.startsWith("error") ||
+      cls.endsWith("error") ||
+      cls.startsWith("code") ||
+      cls.endsWith("code") ||
+      cls.includes("code-")
+    );
+  }
+
+  if (
+    Array.from(String(element.className ?? "").split(" ")).some(
+      discardClassOrId
+    )
+  ) {
+    return true;
+  }
+
+  const id = element.id || "";
+  if (discardClassOrId(id)) {
     return true;
   }
 
@@ -95,17 +143,14 @@ function shouldDiscard(element: HTMLElement) {
  * Extracts an embeddable version of the HTML.
  * This is constructed as a graph, and then simplified.
  */
-export function extractHTML(
-  title: string,
-  bodyElement: HTMLBodyElement
-): string {
+export function extractHTML(bodyElement: HTMLBodyElement): string {
   // Step 1:
   // Traverse the DOM in DFS order, constructing the graph.
   // Ignore SVG nodes.
 
   let graph: GraphNode = { type: "ELEMENT", tagName: "body", children: [] };
   function iterate(node: Node, parent: GraphNode): GraphNode | null {
-    if (shouldDiscard(node as HTMLElement)) {
+    if (shouldDiscardClasses(node as HTMLElement)) {
       return null;
     }
 
@@ -125,20 +170,29 @@ export function extractHTML(
 
     if (node.nodeType === /* ELEMENT_NODE */ 1) {
       const element = node as Element;
-      const TAGS_TO_REMOVE = [
-        "HEADER",
-        "NAV",
-        "SVG",
-        "SCRIPT",
-        "STYLE",
-      ] as const;
+      if (element.textContent?.trim() === "") {
+        return null;
+      }
+      if (element.ariaHidden) {
+        return null;
+      }
+      if ((element as HTMLElement).hidden) {
+        return null;
+      }
+      if ((element as HTMLElement).style?.display === "none") {
+        return null;
+      }
+      if ((element as HTMLElement).style?.visibility === "none") {
+        return null;
+      }
+      if (parseFloat((element as HTMLElement).style?.opacity ?? "1.0") < 0.1) {
+        return null;
+      }
 
-      // Remove certain tags.
       if (
-        TAGS_TO_REMOVE.includes(
-          element.tagName as (typeof TAGS_TO_REMOVE)[number]
-        )
+        DISCARD_TAGS.includes(element.tagName as (typeof DISCARD_TAGS)[number])
       ) {
+        // Remove certain tags.
         return null;
       }
 
@@ -206,11 +260,27 @@ export function extractHTML(
       }
 
       const children = node.children.map(serialize).join(" ").trim();
-      return `<${node.tagName.toLowerCase()}>${children}</${node.tagName.toLowerCase()}>`;
+      const tagName = (
+        SUBSTITUTE_TAGS[node.tagName] ?? node.tagName
+      ).toLowerCase();
+
+      // Make representation smaller for any nodes of a small text size.
+      // Or tables. Tables stink.
+      if (children.length < 600 || tagName === "table") {
+        let newChildren = children;
+        // Replace all HTML closing tags with a semicolon.
+        newChildren = newChildren.replace(/<\/[^<]*>/g, "\n");
+        // Replace all HTML opening tags with nothing.
+        newChildren = newChildren.replace(/<[^<]*>/g, "");
+
+        return `<${tagName}>${newChildren}</${tagName}>`;
+      }
+
+      return `<${tagName}>${children}</${tagName}>`;
     }
 
     if (node.type === "TEXT") {
-      return node.text;
+      return node.text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     }
 
     return "";
@@ -221,5 +291,5 @@ export function extractHTML(
     .map(serialize)
     .join("\n");
 
-  return `<title>${title}</title>\n${str}`;
+  return str;
 }

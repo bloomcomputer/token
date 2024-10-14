@@ -12,13 +12,22 @@ for (const filepath of htmlFiles) {
 
   // Load the HTML into JSDOM
   const dom = new JSDOM(html);
-  const resultHTML = extractHTML(
-    dom.window.document.title,
-    dom.window.document.body as HTMLBodyElement
-  );
+  const resultHTML = extractHTML(dom.window.document.body as HTMLBodyElement);
+
+  const uriParts = filepath.split(".");
 
   // Write the result to a file.
-  await fs.writeFile(`${__dirname}/output/${filepath}`, resultHTML);
+  await fs.writeFile(
+    `${__dirname}/output/${filepath}.json`,
+    JSON.stringify({
+      url: decodeURIComponent(uriParts.slice(0, -1).join(".")),
+      html: resultHTML,
+      title: dom.window.document.title,
+      description: dom.window.document
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content"),
+    })
+  );
 
   console.log(`Extracted HTML for ${filepath}`);
 }

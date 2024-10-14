@@ -4,7 +4,6 @@
 // License: MIT License
 
 use nalgebra::{DMatrix, DVector};
-use std::cmp::min;
 
 use super::recursive_token_chunker;
 
@@ -67,25 +66,26 @@ fn _optimal_segmentation(
     let mut segmentation = vec![0; n];
 
     for i in 0..n {
-        for size in 1..=min(max_cluster_size, i + 1) {
-            let start = i + 1 - size;
-            let reward = _calculate_reward(matrix, start, i);
-            let adjusted_reward = if start > 0 {
-                reward + dp[start - 1]
-            } else {
-                reward
-            };
-
-            if adjusted_reward > dp[i] {
-                dp[i] = adjusted_reward;
-                segmentation[i] = start;
+        for size in 1..=max_cluster_size {
+            if i + 1 >= size {
+                let start = i + 1 - size;
+                let reward = _calculate_reward(matrix, start, i);
+                let adjusted_reward = if start > 0 {
+                    reward + dp[start - 1]
+                } else {
+                    reward
+                };
+                if adjusted_reward > dp[i] {
+                    dp[i] = adjusted_reward;
+                    segmentation[i] = start;
+                }
             }
         }
     }
 
     let mut clusters = Vec::new();
     let mut i = n - 1;
-    while i < n {
+    loop {
         let start = segmentation[i];
         clusters.push((start, i));
         if start == 0 {
@@ -109,6 +109,10 @@ where
     let max_cluster_size = max_cluster_size.unwrap_or(8);
 
     let sentences = recursive_token_chunker(text, None, None);
+    if sentences.is_empty() {
+        return vec![];
+    }
+
     let mut similarity_matrix = _get_similarity_matrix(&sentences, embeddings_func);
 
     let clusters = _optimal_segmentation(&mut similarity_matrix, max_cluster_size);

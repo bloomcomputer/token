@@ -1,3 +1,5 @@
+#![feature(portable_simd)]
+
 mod coreml;
 mod helpers;
 mod snowflake_embed;

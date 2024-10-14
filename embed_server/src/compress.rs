@@ -50,3 +50,16 @@ pub fn decompress_bpe_zstd(input: &[u8]) -> Result<String, CompressError> {
         .decode(&bytes, true)
         .map_err(CompressError::TokenizerError)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_compress_decompress() {
+        let text = include_str!("../test_data/https%3A%2F%2Ffast.com%2F.html");
+        let compressed = compress_bpe_zstd(text).unwrap();
+        let decompressed = decompress_bpe_zstd(&compressed).unwrap();
+        assert_eq!(text, decompressed);
+    }
+}
