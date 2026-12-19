@@ -1,4 +1,5 @@
-use arctic_silicon::SnowflakeEmbedModel;
+use arctic_ane::SnowflakeEmbedModel;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub type EmbeddingsLruCache = lru::LruCache<String, Vec<f32>>;
@@ -9,12 +10,13 @@ pub struct Embeddings {
 
 impl Embeddings {
     pub fn new() -> Self {
+        let model_path = std::env::var("ARCTIC_MODEL_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("SnowflakeArcticEmbed.mlmodelc"));
+
         Embeddings {
-            snowflake_embed: SnowflakeEmbedModel::load(
-                "/Users/michael/Projects/token/arctic_silicon/model/SnowflakeArcticEmbed.mlmodelc/"
-                    .into(),
-            )
-            .unwrap(),
+            snowflake_embed: SnowflakeEmbedModel::load(model_path)
+                .expect("Failed to load Snowflake Arctic Embed Core ML model (set ARCTIC_MODEL_PATH)"),
         }
     }
 

@@ -6,7 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-arctic_silicon = { path = "../arctic_silicon" }
+arctic_ane = { git = "https://github.com/mbullington/arctic_ane.git" }
 
 # Tokenizer and encoding.
 tokenizers = "0.19.1"

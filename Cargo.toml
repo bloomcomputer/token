@@ -1,2 +1,3 @@
 [workspace]
-members = ["arctic_silicon", "embed_server"]
+members = ["embed_server"]
+resolver = "2"

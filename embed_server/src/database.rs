@@ -87,6 +87,7 @@ pub struct Database {
 
 impl Database {
     pub fn new(path: &PathBuf) -> Result<Self> {
+        std::fs::create_dir_all(path)?;
         let env = unsafe {
             EnvOpenOptions::new()
                 // Max size is 1 TiB, so effectively unlimited.

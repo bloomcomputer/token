@@ -1,4 +1,7 @@
 target
 node_modules
 *.gguf
+*.mlmodelc
+*.mlpackage
+embed_playground/dataset/*
 embed_playground/output/*

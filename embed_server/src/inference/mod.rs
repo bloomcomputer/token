@@ -25,7 +25,9 @@ pub struct LlamaModel {
 }
 
 pub fn setup_llama_model() -> Result<LlamaModel> {
-    let mut file = File::open("/Users/michael/Projects/token/Llama-3.2-1B-Instruct-Q4_K_S.gguf")?;
+    let model_path = std::env::var("LLAMA_MODEL_PATH")
+        .unwrap_or_else(|_| "Llama-3.2-1B-Instruct-Q4_K_S.gguf".to_string());
+    let mut file = File::open(&model_path)?;
 
     let start = Instant::now();
     let device = Device::new_metal(0)?;

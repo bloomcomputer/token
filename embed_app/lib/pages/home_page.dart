@@ -36,7 +36,7 @@ class _HomePageState extends State<HomePage> {
       }
 
       // Sort by similarity score, descending.
-      chunks.sort((a, b) => -b.similarity.compareTo(a.similarity));
+      chunks.sort((a, b) => b.similarity.compareTo(a.similarity));
 
       // Only take the top 10.
       chunks = chunks.take(10).toList();
